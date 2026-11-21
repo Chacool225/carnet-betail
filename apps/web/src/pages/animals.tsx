@@ -4,6 +4,10 @@ import { submitOp } from '../api/offline';
 import type { Animal, Page, Species, Zone } from '../api/types';
 import { Badge, Card, Empty, ErrorBox, Field, Icon, PageHead, Pager, Spinner, useAction, useQuery, useToast } from '../ui/kit';
 import { useAuth } from '../ui/auth';
+import { Wizard, Counter, VoiceInput, sayDone } from '../ui/simple';
+import { useLang } from '../i18n';
+import { Speak } from '../ui/kit';
+import { PICTO } from '../lib/picto';
 import { Link, navigate, useLoc } from '../lib/router';
 import { DateRange, MoreFilters, ResetFilters, SearchBox, useUrlFilters } from '../ui/filters';
 import { EXIT_LABEL, SPECIES, SPECIES_LIST, STATUS, errorText, headcount, date } from '../lib/format';
@@ -36,6 +40,7 @@ export function AnimalsPage() {
   const { query } = useLoc();
   const picking = query.get('do') === 'maladie';
   const isOwner = user!.role === 'eleveur';
+  const simpleView = isOwner && !!user!.prefs.simple;
   const f = useUrlFilters({
     q: '', species: '', kind: '', status: isOwner ? 'actif' : '', scope: 'current', sort: 'created:desc',
     createdFrom: '', createdTo: '', bornFrom: '', bornTo: '', exitFrom: '', exitTo: '', withdrawal: '', openCase: '',
@@ -61,6 +66,7 @@ export function AnimalsPage() {
     <>
       <PageHead title={user!.role === 'vet' ? 'Mes accès' : all ? 'Cheptel complet' : 'Animaux'} sub={list.data ? `${list.data.total} fiche(s)` : undefined}>
         <button className="btn" onClick={csv}><Icon name="download" /> Exporter (CSV)</button>
+        {isOwner && !simpleView && <Link to="/animaux/importer" className="btn"><Icon name="list" /> Importer un tableur</Link>}
         {isOwner && <Link to="/animaux/nouveau" className="btn pri"><Icon name="plus" /> Nouvel animal</Link>}
       </PageHead>
       {picking && <div className="banner info" role="status">Choisissez l'animal malade : vous pourrez décrire ce que vous voyez.</div>}
@@ -71,6 +77,7 @@ export function AnimalsPage() {
         </div>
       )}
       {all && <div className="banner info" role="status">Les animaux vendus, transférés, abattus ou morts restent consultables : leur dossier est figé à la date de sortie.</div>}
+      {!simpleView && <>
       <div className="filters">
         <SearchBox value={v.q} onChange={(q) => f.set({ q })} placeholder="Nom, code, race, boucle…" />
         <select aria-label="Espèce" value={v.species} onChange={(e) => f.set({ species: e.target.value })}>
@@ -104,13 +111,14 @@ export function AnimalsPage() {
         )}
       </MoreFilters>
       <div className="filterbar"><ResetFilters count={total} onReset={f.reset} /></div>
+      </>}
       {list.stale && <div className="banner off">Liste enregistrée le {date(list.stale)} (hors-ligne).</div>}
       {list.loading && !list.data ? <Spinner /> : list.error && !list.data ? <ErrorBox error={list.error} retry={list.reload} /> : (
         <Card>
           {!list.data?.items.length ? (
             <Empty icon="cow" title="Aucune fiche">{total ? 'Aucun résultat avec ces filtres.' : isOwner ? 'Ajoutez votre premier animal ou lot pour commencer son carnet de santé.' : user!.role === 'vet' ? 'Scannez un animal pour obtenir un accès de 30 jours.' : 'Aucun résultat avec ces filtres.'}</Empty>
           ) : (
-            <ul className="rows">{list.data.items.map((a) => <AnimalRow key={a.id} a={a} showOwner={!isOwner || a.relation === 'former'} />)}</ul>
+            simpleView && !all ? <SimpleAnimalGrid items={list.data.items} picking={picking} /> : <ul className="rows">{list.data.items.map((a) => <AnimalRow key={a.id} a={a} showOwner={!isOwner || a.relation === 'former'} />)}</ul>
           )}
           {list.data && <Pager page={list.data.page} limit={list.data.limit} total={list.data.total} onPage={f.setPage} />}
         </Card>
@@ -119,7 +127,66 @@ export function AnimalsPage() {
   );
 }
 
+/** Ajouter un animal, version en images : espèce → (nombre) → nom dit ou écrit → ✔. */
+function SimpleNewAnimal() {
+  const { user } = useAuth();
+  const toast = useToast();
+  const { t, lang } = useLang();
+  const { busy, run } = useAction();
+  const [step, setStep] = useState(0);
+  const [species, setSpecies] = useState<Species | null>(null);
+  const [n, setN] = useState(1);
+  const [name, setName] = useState('');
+  const sp = species ? SPECIES[species] : null;
+  const lotOnly = !!sp && sp.lot && !sp.single;
+  const ids: string[] = ['species', ...(lotOnly ? ['count'] : []), 'name', 'confirm'];
+  const phrases = ids.map((i) => `say.new.${i}`);
+  const cur = ids[step]!;
+  const submit = async () => {
+    if (!species) return;
+    const p: Record<string, unknown> = { species, kind: lotOnly ? 'lot' : 'individual', name: name.trim() };
+    if (lotOnly) p.qty = n;
+    if (user!.zone?.id) p.zoneId = user!.zone.id;
+    const r = await run(() => submitOp('animal.create', p, `Nouvel ${lotOnly ? 'lot' : 'animal'} : ${name.trim()}`));
+    if (!r) return;
+    if (r.queued) { toast(t('toast.queued'), 'info'); sayDone(lang, 'toast.queued', t('toast.queued')); navigate('/envoi'); }
+    else { toast(t('toast.created'), 'ok'); sayDone(lang, 'toast.created', t('toast.created')); navigate(`/animaux/${r.result!.id}`); }
+  };
+  return (
+    <Wizard title={`${PICTO.add} ${sp?.icon ?? PICTO.animals}`} phrases={phrases} step={step} setStep={setStep} onClose={() => navigate('/animaux')} busy={busy} onSubmit={() => void submit()}
+      canNext={cur === 'species' ? !!species : cur === 'name' ? name.trim().length >= 2 : true}>
+      {cur === 'species' && <div className="sbig">{SPECIES_LIST.map((s) => <button type="button" key={s} className="sbtn" aria-pressed={species === s} aria-label={SPECIES[s].label} onClick={() => setSpecies(s)}>{SPECIES[s].icon}</button>)}</div>}
+      {cur === 'count' && <Counter value={n} onChange={setN} icon={sp?.icon} />}
+      {cur === 'name' && <VoiceInput value={name} onChange={setName} label={sp?.label ?? 'Nom'} />}
+      {cur === 'confirm' && <div className="sbig"><span className="sbtn on" aria-label={name}>{sp?.icon}{lotOnly ? ` × ${n}` : ''}</span><span className="sask">{name}</span></div>}
+    </Wizard>
+  );
+}
+
+/** Liste d'animaux en grosses cartes : image de l'espèce, nom, pastille de statut ; le haut-parleur dit le nom. */
+function SimpleAnimalGrid({ items, picking }: { items: Animal[]; picking: boolean }) {
+  return (
+    <div className="agrid">
+      {items.map((a) => (
+        <Link key={a.id} to={picking ? `/animaux/${a.id}?do=maladie` : `/animaux/${a.id}`} className="acard" aria-label={`${a.name}, ${STATUS[a.status].label}`}>
+          <span className={`dot ${a.status === 'actif' ? '' : a.status === 'vole' ? 'red' : 'grey'}`} aria-hidden="true" />
+          <span className="big" aria-hidden="true">{SPECIES[a.species].icon}</span>
+          <span>{a.name}</span>
+          {a.kind === 'lot' && <span className="mute">× {a.qty}</span>}
+          <Speak text={a.name} />
+        </Link>
+      ))}
+      <Link to="/animaux/nouveau" className="acard" aria-label="Ajouter un animal"><span className="big" aria-hidden="true">{PICTO.add}</span></Link>
+    </div>
+  );
+}
+
 export function NewAnimalPage() {
+  const { user } = useAuth();
+  return user!.prefs.simple ? <SimpleNewAnimal /> : <NewAnimalForm />;
+}
+
+function NewAnimalForm() {
   const { user } = useAuth();
   const toast = useToast();
   const zones = useQuery(() => cachedGet<{ items: Zone[] }>('/zones', 'public'), [], { cached: true });

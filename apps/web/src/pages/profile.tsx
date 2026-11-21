@@ -94,6 +94,17 @@ export function ProfilePage() {
           </form>
         </Card>
         {user!.role === 'particulier' && <BuyerProfileCard />}
+        {user!.prefs.simple && (
+          <Card title="Confort (mode simple)">
+            <label className="switch"><input type="checkbox" checked={user!.prefs.autoVoice !== false} onChange={(e) => pref({ autoVoice: e.target.checked })} /> <span><b>Voix automatique</b><br /><span className="mute">Chaque écran dit sa consigne tout seul.</span></span></label>
+            <label className="switch"><input type="checkbox" checked={user!.prefs.sounds !== false} onChange={(e) => pref({ sounds: e.target.checked })} /> <span><b>Sons</b><br /><span className="mute">Un son aigu quand c'est réussi, grave quand il y a une erreur.</span></span></label>
+            <label className="switch"><input type="checkbox" checked={user!.prefs.vibrate !== false} onChange={(e) => pref({ vibrate: e.target.checked })} /> <span><b>Vibration</b></span></label>
+            <label className="switch"><input type="checkbox" checked={!!user!.prefs.contrast} onChange={(e) => pref({ contrast: e.target.checked })} /> <span><b>Contraste fort</b><br /><span className="mute">Utile en plein soleil.</span></span></label>
+            <label className="switch"><input type="checkbox" checked={!!user!.prefs.lite} onChange={(e) => pref({ lite: e.target.checked })} /> <span><b>Économie de données</b><br /><span className="mute">Les photos ne s'affichent pas.</span></span></label>
+            <Field label="Vitesse de la voix">{(id) => <select id={id} value={(user!.prefs.voiceRate as string) ?? 'normal'} onChange={(e) => pref({ voiceRate: e.target.value })}><option value="normal">Normale</option><option value="slow">Lente</option></select>}</Field>
+            <Field label="Taille du texte">{(id) => <select id={id} value={(user!.prefs.fontScale as string) ?? 'm'} onChange={(e) => pref({ fontScale: e.target.value })}><option value="m">Normale</option><option value="l">Grande</option><option value="xl">Très grande</option></select>}</Field>
+          </Card>
+        )}
         <Card title="Affichage">
           <label className="switch"><input type="checkbox" checked={!!user!.prefs.simple} onChange={(e) => pref({ simple: e.target.checked })} /> <span><b>Mode simple</b><br /><span className="mute">Gros boutons, images, lecture à voix haute, connexion par code à 4 chiffres.</span></span></label>
           <Field label="Thème">{(id) => <select id={id} value={user!.prefs.theme ?? ''} onChange={(e) => pref({ theme: e.target.value || undefined })}><option value="">Automatique</option><option value="light">Clair</option><option value="dark">Sombre</option></select>}</Field>

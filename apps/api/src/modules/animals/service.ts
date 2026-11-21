@@ -272,35 +272,38 @@ const isUnique = (e: any, constraintHint?: string) =>
 export async function createAnimal(db: Db, auth: AuthContext, b: CreateAnimalBody): Promise<AnimalDto> {
   const zoneId = b.zoneId ?? (await userZone(db, auth.userId));
   if (!zoneId) throw invalid('Indiquez la zone de l\'élevage (ou renseignez-la sur votre profil).', [{ path: ['zoneId'], message: 'Zone obligatoire.' }]);
-  return db.tx(async (q) => {
-    await assertZone(q, zoneId);
-    const code = await nextCode(q, b.species);
-    let id: string;
-    try {
-      id = (
-        await q.query<{ id: string }>(
-          `INSERT INTO animals (public_code, kind, species, breed, name, sex, born_on, owner_id, zone_id, qty, qty_initial, avg_weight_kg, rfid, photo_url)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10,$11,$12,$13) RETURNING id`,
-          [code, b.kind, b.species, b.breed ?? null, b.name, b.sex ?? null, b.bornOn ?? null, auth.userId, zoneId,
-           b.kind === 'lot' ? b.qty : null, b.avgWeightKg ?? null, b.rfid ?? null, b.photoUrl ?? null],
-        )
-      )[0]!.id;
-    } catch (e) {
-      if (isUnique(e, 'rfid')) throw conflict('rfid_taken', 'Cette boucle RFID est déjà enregistrée sur une autre fiche.');
-      throw e;
-    }
-    if (b.photoUrl) await q.query('INSERT INTO animal_photos (animal_id, url) VALUES ($1,$2)', [id, b.photoUrl]);
-    // Première ligne de l'historique : entrée du lot, ou identification de l'animal.
-    if (b.kind === 'lot') {
-      await q.query(`INSERT INTO flows (animal_id, type, qty, recorded_by, note) VALUES ($1,'entree',$2,$3,'Création du lot')`, [id, b.qty, auth.userId]);
-    } else if (b.rfid) {
-      await q.query(`INSERT INTO flows (animal_id, type, recorded_by, note) VALUES ($1,'identification',$2,$3)`, [id, auth.userId, `Boucle ${b.rfid}`]);
-    }
-    await writeAudit(q, { actorId: auth.userId, animalId: id, action: 'animal.created', detail: { code, kind: b.kind, species: b.species } });
-    const row = (await q.query(`${BASE} WHERE a.id = $1`, [id]))[0]!;
-    const photos = await photosFor(q, [id]);
-    return toAnimal(row, photos.get(id) ?? []);
-  });
+  return db.tx((q) => createAnimalIn(q, auth, b, zoneId, 'animal.created'));
+}
+
+/** Création d'une fiche dans une transaction déjà ouverte (utilisée aussi par l'import en lot). */
+export async function createAnimalIn(q: Queryable, auth: AuthContext, b: CreateAnimalBody, zoneId: string, auditAction: string, auditExtra: Record<string, unknown> = {}): Promise<AnimalDto> {
+  await assertZone(q, zoneId);
+  const code = await nextCode(q, b.species);
+  let id: string;
+  try {
+    id = (
+      await q.query<{ id: string }>(
+        `INSERT INTO animals (public_code, kind, species, breed, name, sex, born_on, owner_id, zone_id, qty, qty_initial, avg_weight_kg, rfid, photo_url)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10,$11,$12,$13) RETURNING id`,
+        [code, b.kind, b.species, b.breed ?? null, b.name, b.sex ?? null, b.bornOn ?? null, auth.userId, zoneId,
+         b.kind === 'lot' ? b.qty : null, b.avgWeightKg ?? null, b.rfid ?? null, b.photoUrl ?? null],
+      )
+    )[0]!.id;
+  } catch (e) {
+    if (isUnique(e, 'rfid')) throw conflict('rfid_taken', 'Cette boucle RFID est déjà enregistrée sur une autre fiche.');
+    throw e;
+  }
+  if (b.photoUrl) await q.query('INSERT INTO animal_photos (animal_id, url) VALUES ($1,$2)', [id, b.photoUrl]);
+  // Première ligne de l'historique : entrée du lot, ou identification de l'animal.
+  if (b.kind === 'lot') {
+    await q.query(`INSERT INTO flows (animal_id, type, qty, recorded_by, note) VALUES ($1,'entree',$2,$3,'Création du lot')`, [id, b.qty, auth.userId]);
+  } else if (b.rfid) {
+    await q.query(`INSERT INTO flows (animal_id, type, recorded_by, note) VALUES ($1,'identification',$2,$3)`, [id, auth.userId, `Boucle ${b.rfid}`]);
+  }
+  await writeAudit(q, { actorId: auth.userId, animalId: id, action: auditAction, detail: { code, kind: b.kind, species: b.species, ...auditExtra } });
+  const row = (await q.query(`${BASE} WHERE a.id = $1`, [id]))[0]!;
+  const photos = await photosFor(q, [id]);
+  return toAnimal(row, photos.get(id) ?? []);
 }
 
 function assertOwnerMutable(row: Row, level: AccessLevel): void {

@@ -1,6 +1,15 @@
 node_modules/
 dist/
-.env
 .data/
 *.log
 coverage/
+# Secrets : tout fichier .env.* est ignoré, sauf le modèle sans valeurs réelles
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+# Sauvegardes de la base
+backups/
+*.dump

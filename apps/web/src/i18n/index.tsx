@@ -64,12 +64,9 @@ export function LangPicker({ compact }: { compact?: boolean }) {
 }
 
 /** Lecture à voix haute : un enregistrement `public/audio/<langue>/<clé>.mp3` s'il existe, sinon la voix française du téléphone. */
+import { playRecording, speakFrench, stopSpeech } from '../lib/voice';
 export function playPhrase(lang: Lang, key: string, fallbackText: string): void {
-  const frSpeak = () => {
-    if (lang !== 'fr' || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    const u = new SpeechSynthesisUtterance(fallbackText); u.lang = 'fr-FR'; window.speechSynthesis.cancel(); window.speechSynthesis.speak(u);
-  };
-  if (lang === 'fr') return frSpeak();
-  const a = new Audio(`/audio/${lang}/${key}.mp3`);
-  a.play().catch(() => { /* pas d'enregistrement pour cette phrase : on ne lit pas de français avec un accent de synthèse */ });
+  if (lang === 'fr') return speakFrench(fallbackText);
+  playRecording(`/audio/${lang}/${key}.mp3`); // coupe la voix en cours ; sans enregistrement, rien n'est lu
 }
+export { stopSpeech };

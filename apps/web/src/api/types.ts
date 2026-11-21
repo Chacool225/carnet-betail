@@ -134,3 +134,15 @@ export interface AuditEntry {
   id: number; at: string; action: string; category: HistoryCategory; label: string;
   actor: { id: string; name: string; role: string } | null; animal: { id: string; code: string; name: string } | null; detail: Record<string, unknown> | null;
 }
+
+export interface Coverage { eligible: number; done: number; rate: number }
+export interface Campaign {
+  id: string; title: string; vaccine: string; species: Species | null; zone: { id: string; name: string } | null;
+  startsOn: string; endsOn: string; note: string | null; status: 'active' | 'close'; createdAt: string; closedAt: string | null;
+  inProgress: boolean; coverage: Coverage;
+}
+export interface CampaignDetail extends Campaign {
+  byZone: { zone: string; eligible: number; done: number; rate: number }[];
+  mine: { eligible: number; done: number; pending: { id: string; code: string; name: string; qty: number | null }[] } | null;
+}
+export interface ImportResult { total: number; valid: number; created: number; errors: { line: number; message: string }[]; animals: { code: string; name: string }[] }

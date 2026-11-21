@@ -11,7 +11,12 @@
     "i18n:export": "node scripts/i18n.mjs export",
     "i18n:import": "node scripts/i18n.mjs import",
     "i18n:check": "node scripts/i18n.mjs check",
-    "test:simple": "node test/simple.mjs"
+    "test:simple": "node test/simple.mjs",
+    "test:map": "node test/map.mjs",
+    "test:simple2": "node test/simple2.mjs",
+    "audio:check": "node scripts/audio-check.mjs",
+    "test:campagnes": "node test/campagnes.mjs",
+    "test:voix": "node test/voix.mjs"
   },
   "dependencies": {
     "react": "^19.0.0",

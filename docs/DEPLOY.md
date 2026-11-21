@@ -46,6 +46,8 @@ scripts/backup.sh /var/backups/carnet 14      # une sauvegarde, 14 jours conserv
 scripts/restore.sh /var/backups/carnet/carnet-20261120-021500.dump
 ```
 
+Sous Windows (PowerShell) : `.\scripts\backup.ps1` (base de développement) ou `.\scripts\backup.ps1 -Docker`, et `.\scripts\restore.ps1 fichier [-Docker]`. En développement, arrêtez l'API avant de sauvegarder.
+
 À planifier avec cron. **Testez une restauration** avant de compter dessus.
 
 ## 5. Exploitation

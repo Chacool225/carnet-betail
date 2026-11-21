@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { playPhrase, useLang } from '../i18n';
+import { beep, comfort, haptic, speakText, stopSpeech } from '../lib/voice';
 import { qrSvg } from '../lib/qr';
 import { errorText } from '../lib/format';
 
@@ -54,14 +55,23 @@ export const useToast = () => useContext(ToastCtx);
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [list, setList] = useState<Toast[]>([]);
   const next = useRef(1);
+  const [flash, setFlash] = useState<'ok' | 'err' | null>(null);
   const push = useCallback((text: string, tone: Toast['tone'] = 'ok') => {
     const id = next.current++;
     setList((l) => [...l, { id, text, tone }]);
+    if (comfort().simple) {
+      // Mode simple : on dit, on fait sonner et vibrer, et on affiche un grand ✔ ou ✖ — sans rien avoir à lire.
+      const good = tone !== 'err';
+      beep(good); haptic(good ? 40 : [80, 60, 80]);
+      if (tone !== 'info') { setFlash(good ? 'ok' : 'err'); setTimeout(() => setFlash(null), 1400); }
+      if (comfort().autoVoice) speakText(text);
+    }
     setTimeout(() => setList((l) => l.filter((t) => t.id !== id)), tone === 'err' ? 6000 : 3500);
   }, []);
   return (
     <ToastCtx.Provider value={push}>
       {children}
+      {flash && <div className={`bigflash ${flash}`} aria-hidden="true">{flash === 'ok' ? '✔' : '✖'}</div>}
       <div className="toasts" role="status" aria-live="polite">
         {list.map((t) => (
           <div key={t.id} className={`toast ${t.tone}`}>{t.text}</div>
@@ -186,7 +196,7 @@ export function useAutoSpeak(on: boolean, k: string): void {
   useEffect(() => {
     if (!on) return;
     const id = setTimeout(() => playPhrase(lang, k, t(k)), 350);
-    return () => { clearTimeout(id); if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel(); };
+    return () => { clearTimeout(id); stopSpeech(); };
   }, [on, k, lang]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 

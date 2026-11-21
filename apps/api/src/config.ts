@@ -34,6 +34,11 @@ export interface Config {
   openapiPath: string;
 }
 
+/** Un secret de signature faible ou resté à sa valeur d'exemple : trop peu de caractères différents, ou un mot typique de modèle. */
+export function weakSecret(v: string): boolean {
+  return new Set(v).size < 12 || /change|secret|example|exemple|password|motdepasse|test|dev(?:elopment)?|12345|azerty|qwerty/i.test(v);
+}
+
 export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
   const parsed = schema.safeParse(env);
   if (!parsed.success) {
@@ -43,6 +48,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   const e = parsed.data;
   if (e.NODE_ENV === 'production' && !e.DATABASE_URL) {
     throw new Error('Configuration invalide :\n  - DATABASE_URL est obligatoire en production');
+  }
+  if (e.NODE_ENV === 'production' && weakSecret(e.JWT_SECRET)) {
+    throw new Error('Configuration invalide :\n  - JWT_SECRET est trop faible ou ressemble à une valeur d\'exemple. Générez-en un : openssl rand -base64 48');
   }
   return {
     env: e.NODE_ENV,

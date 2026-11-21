@@ -4,6 +4,7 @@ import { useAuth } from './auth';
 import { Link, useLoc } from '../lib/router';
 import { queue, flushQueue } from '../api/offline';
 import { api } from '../api/client';
+import { setComfort } from '../lib/voice';
 import type { Role } from '../api/types';
 import { LangPicker, useLang, type Key } from '../i18n';
 
@@ -28,7 +29,7 @@ const NAV: Record<Role, { to: string; label: Key; icon: string }[]> = {
   autorite: [
     { to: '/', label: 'nav.home', icon: 'home' }, { to: '/stats', label: 'nav.stats', icon: 'chart' }, { to: '/alertes', label: 'nav.alerts', icon: 'bell' },
     { to: '/veterinaires', label: 'nav.vets', icon: 'shield' }, { to: '/animaux', label: 'nav.animals', icon: 'cow' },
-    { to: '/audit', label: 'nav.audit', icon: 'list' },
+    { to: '/campagnes', label: 'nav.campaigns', icon: 'shield' }, { to: '/audit', label: 'nav.audit', icon: 'list' },
   ],
 };
 
@@ -80,10 +81,11 @@ export function Shell({ children }: { children: ReactNode }) {
   }, [online, user]);
 
   if (!user) return null;
+  setComfort(user.prefs); // lu par la voix et les retours d'action ; idempotent
   const nav = NAV[user.role];
   const active = (to: string) => (to === '/' ? path === '/' : path === to || path.startsWith(`${to}/`));
   return (
-    <div className={`app ${user.prefs.simple ? 'simple' : ''}`}>
+    <div className={`app ${user.prefs.simple ? 'simple' : ''} fs-${user.prefs.fontScale ?? 'm'} ${user.prefs.contrast ? 'hc' : ''} ${user.prefs.lite ? 'lite' : ''}`}>
       <header className="top">
         <Link to="/" className="logo"><i><Icon name="heart" size={18} /></i> {t('app.name')}</Link>
         <span className="grow" />

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { comfort } from '../lib/voice';
 import { api, photoSrc, qs } from '../api/client';
 import type { MarketItem, MarketSheet, Page, Zone } from '../api/types';
 import { Badge, Card, Empty, ErrorBox, Field, Icon, Modal, PageHead, Pager, Spinner, useAction, useQuery } from '../ui/kit';
@@ -40,7 +41,7 @@ export function MarketPage() {
               {list.data.items.map((m) => (
                 <li key={m.id}>
                   <Link to={`/marche/${m.id}`} className="row">
-                    {m.photoUrl ? <img className="thumb" src={photoSrc(m.photoUrl)} alt="" loading="lazy" /> : <span className="ico" aria-hidden="true">{SPECIES[m.species].icon}</span>}
+                    {m.photoUrl && !comfort().lite ? <img className="thumb" src={photoSrc(m.photoUrl)} alt="" loading="lazy" /> : <span className="ico" aria-hidden="true">{SPECIES[m.species].icon}</span>}
                     <div className="grow"><b>{m.name}</b>{m.breed && ` · ${m.breed}`}<br /><span className="mute">{forSale(m)} · {m.zone} · {m.ownerName} · publiée le {date(m.listedAt)}</span></div>
                     <div className="pricecol"><b className="price">{fcfa(m.price)}{m.kind === 'lot' && <small> / unité</small>}</b>{m.bulkMinQty != null && m.bulkPrice != null && <small className="mute">{fcfa(m.bulkPrice)} dès {num(m.bulkMinQty)}</small>}</div>
                   </Link>
@@ -77,7 +78,7 @@ export function MarketDetailPage({ id }: { id: string }) {
         </div>
       </header>
       {m.health.openCases > 0 && <div className="banner warn" role="status">Un cas de maladie est en cours de suivi sur cet animal. Demandez des précisions à l'éleveur avant d'acheter.</div>}
-      {m.photos.length > 0 && <Card title="Photos"><div className="photos">{m.photos.map((p) => <figure key={p.id}><img src={photoSrc(p.url)} alt={`Photo de ${m.name}`} loading="lazy" /></figure>)}</div></Card>}
+      {m.photos.length > 0 && !comfort().lite && <Card title="Photos"><div className="photos">{m.photos.map((p) => <figure key={p.id}><img src={photoSrc(p.url)} alt={`Photo de ${m.name}`} loading="lazy" /></figure>)}</div></Card>}
       <Card title="Vaccins faits">
         {!m.health.vaccines.length ? <p className="mute">Aucun vaccin enregistré.</p> : (
           <ul className="rows">{m.health.vaccines.map((v, i) => <li key={i} className="row"><div className="grow"><b>{v.label}</b><br /><span className="mute">{date(v.doneOn)}</span></div>{v.signedByVet && <Badge tone="green">Signé vétérinaire</Badge>}</li>)}</ul>

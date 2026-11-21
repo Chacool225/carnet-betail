@@ -5,6 +5,9 @@ import { submitOp } from '../api/offline';
 import type { Animal, Case, Flow, Grant, HealthEvent, HealthSummary, VetSummary } from '../api/types';
 import { Badge, Card, Empty, ErrorBox, Field, Icon, Modal, PageHead, QrCode, Spinner, Speak, useAction, useAutoSpeak, useQuery, useToast } from '../ui/kit';
 import { useAuth } from '../ui/auth';
+import { Counter, Wizard, sayDone } from '../ui/simple';
+import { comfort } from '../lib/voice';
+import { PICTO } from '../lib/picto';
 import { Link, back, navigate, useLoc } from '../lib/router';
 import { DateRange, ResetFilters, SearchBox } from '../ui/filters';
 import { CASE_STATUS, EVENT_TYPE, FLOW_LABEL, SEVERITY, SPECIES, STATUS, date, dateTime, errorText, fcfa, headcount, num, phone, todayIso, unitsLabel } from '../lib/format';
@@ -18,7 +21,7 @@ const SYMPTOMS: [string, string][] = [
 ];
 
 /** Envoie une opération synchronisable et dit à l'utilisateur si elle est partie ou mise en attente. */
-function useOp(done: () => void) {
+function useOp(done: () => void, queuedMsg = 'Enregistré sur le téléphone, envoi au retour du réseau.') {
   const toast = useToast();
   const { busy, run } = useAction();
   const send = async (type: Parameters<typeof submitOp>[0], payload: Record<string, unknown>, label: string, okMsg: string, onFieldErrors?: (m: Record<string, string>) => void) => {
@@ -34,7 +37,7 @@ function useOp(done: () => void) {
       }
     });
     if (!r) return false;
-    toast(r.queued ? 'Enregistré sur le téléphone, envoi au retour du réseau.' : okMsg, r.queued ? 'info' : 'ok');
+    toast(r.queued ? queuedMsg : okMsg, r.queued ? 'info' : 'ok');
     done();
     return true;
   };
@@ -141,34 +144,82 @@ function CaseModal({ a, onClose, onDone }: { a: Animal; onClose: () => void; onD
   );
 }
 
-/** Version « sans lecture » : 3 étapes, grosses images, la voix dit chaque consigne toute seule. */
+/** Version « sans lecture » : symptômes en images, nombre, photo facultative, ✔. La voix dit chaque consigne toute seule. */
 function SimpleCaseModal({ a, onClose, onDone }: { a: Animal; onClose: () => void; onDone: () => void }) {
   const [step, setStep] = useState(0);
   const [syms, setSyms] = useState<string[]>([]);
   const [count, setCount] = useState(1);
+  const [photo, setPhoto] = useState<File | null>(null);
   const { t, lang } = useLang();
-  const { user } = useAuth();
-  const { busy, send } = useOp(() => { playPhrase(lang, 'say.sick.done', t('say.sick.done')); onDone(); onClose(); });
-  const keys = ['say.sick.symptoms', 'say.sick.count', 'say.sick.confirm'];
-  useAutoSpeak(user!.prefs.autoVoice !== false, keys[step]);
+  const toast = useToast();
+  const { busy, send } = useOp(() => { sayDone(lang, 'say.sick.done', t('say.sick.done')); onDone(); onClose(); }, t('toast.queued'));
+  const phrases = ['say.sick.symptoms', 'say.sick.count', 'say.sick.photo', 'say.sick.confirm'];
   const toggle = (s: string) => { setSyms((x) => (x.includes(s) ? x.filter((y) => y !== s) : [...x, s])); playPhrase(lang, `sym.${s}`, t(`sym.${s}`)); };
-  const submit = () => void send('case.create', { animalId: a.id, diseases: [syms[0] ?? 'à préciser'], affectedCount: count, severity: 'moyenne', symptoms: syms, deaths: 0 }, `Cas de maladie (${a.name})`, 'Cas signalé');
+  const submit = async () => {
+    if (photo) {
+      // La photo part d'abord ; sans réseau, elle est abandonnée mais le cas, lui, est bien enregistré.
+      try { await api.post(`/animals/${a.id}/photos/upload`, { contentType: 'image/jpeg', data: await shrink(photo) }); }
+      catch { toast(t('toast.photoLater'), 'info'); }
+    }
+    await send('case.create', { animalId: a.id, diseases: [syms[0] ?? 'à préciser'], affectedCount: count, severity: 'moyenne', symptoms: syms, deaths: 0 }, `Cas de maladie (${a.name})`, t('toast.case'));
+  };
   return (
-    <Modal title={`🤒 ${a.name}`} onClose={onClose} wide>
-      <div className="sstep">
-        <div className="sdots" aria-hidden="true">{[0, 1, 2].map((i) => <span key={i} className={i <= step ? 'on' : ''} />)}</div>
-        <p className="sask"><Speak k={keys[step]} text="" /> {t(keys[step])}</p>
-        {step === 0 && <div className="sbig">{SYMPTOMS.map(([s, i]) => <button type="button" key={s} className="sbtn" aria-pressed={syms.includes(s)} aria-label={t(`sym.${s}`)} onClick={() => toggle(s)}><span aria-hidden="true">{i}</span></button>)}</div>}
-        {step === 1 && <div className="scount"><button type="button" className="sbtn" aria-label="−" onClick={() => setCount((c) => Math.max(1, c - 1))}>➖</button><output aria-live="polite">{count}</output><button type="button" className="sbtn" aria-label="+" onClick={() => setCount((c) => c + 1)}>➕</button></div>}
-        {step === 2 && <div className="sbig">{syms.map((s) => <span key={s} className="sbtn on" aria-label={t(`sym.${s}`)}>{SYMPTOMS.find((x) => x[0] === s)?.[1]}</span>)}<span className="sbtn on" aria-label={String(count)}>🐄 × {count}</span></div>}
-        <div className="sact">
-          <button type="button" className="sbtn no" aria-label={t('simple.cancel')} onClick={() => (step === 0 ? onClose() : setStep(step - 1))}>{step === 0 ? '✖' : '⬅'}</button>
-          {step < 2
-            ? <button type="button" className="sbtn yes" aria-label={t('simple.next')} disabled={step === 0 && !syms.length} onClick={() => setStep(step + 1)}>➡</button>
-            : <button type="button" className="sbtn yes" aria-label={t('simple.send')} disabled={busy} onClick={submit}>✔</button>}
-        </div>
-      </div>
-    </Modal>
+    <Wizard title={`${PICTO.sick} ${a.name}`} phrases={phrases} step={step} setStep={setStep} onClose={onClose} busy={busy} canNext={step !== 0 || syms.length > 0} onSubmit={() => void submit()}>
+      {step === 0 && <div className="sbig">{SYMPTOMS.map(([s, i]) => <button type="button" key={s} className="sbtn" aria-pressed={syms.includes(s)} aria-label={t(`sym.${s}`)} onClick={() => toggle(s)}><span aria-hidden="true">{i}</span></button>)}</div>}
+      {step === 1 && <Counter value={count} onChange={setCount} />}
+      {step === 2 && (
+        <label className={`sbtn ${photo ? 'on' : ''}`} aria-label="Photo">
+          <span aria-hidden="true">{photo ? `${PICTO.scan} ${PICTO.yes}` : PICTO.scan}</span>
+          <input type="file" accept="image/*" capture="environment" hidden onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} />
+        </label>
+      )}
+      {step === 3 && <div className="sbig">{syms.map((s) => <span key={s} className="sbtn on" aria-label={t(`sym.${s}`)}>{SYMPTOMS.find((x) => x[0] === s)?.[1]}</span>)}<span className="sbtn on" aria-label={String(count)}>{PICTO.animals} × {count}</span>{photo && <span className="sbtn on" aria-label="Photo">{PICTO.scan}</span>}</div>}
+    </Wizard>
+  );
+}
+
+/** Déclarer des morts, version en images : le nombre (pour un lot), puis un grand ✔. */
+function SimpleMortalityModal({ a, onClose, onDone }: { a: Animal; onClose: () => void; onDone: () => void }) {
+  const lot = a.kind === 'lot';
+  const [step, setStep] = useState(0);
+  const [n, setN] = useState(1);
+  const { t, lang } = useLang();
+  const { busy, send } = useOp(() => { sayDone(lang, 'toast.death', t('toast.death')); onDone(); onClose(); }, t('toast.queued'));
+  const phrases = lot ? ['say.death.count', 'say.death.confirm'] : ['say.death.confirm'];
+  return (
+    <Wizard title={`💀 ${a.name}`} phrases={phrases} step={step} setStep={setStep} onClose={onClose} busy={busy} danger
+      onSubmit={() => void send('mortality.declare', { animalId: a.id, qty: lot ? n : 1, occurredOn: todayIso() }, `Mortalité : ${lot ? n : 1} (${a.name})`, t('toast.death'))}>
+      {lot && step === 0 ? <Counter value={n} onChange={setN} max={a.qty ?? undefined} icon="💀" /> : <div className="sbig"><span className="sbtn on" aria-label={`${lot ? n : 1}`}>💀 × {lot ? n : 1}</span></div>}
+    </Wizard>
+  );
+}
+
+/** Vendre, version en images : le nombre (pour un lot), puis un grand ✔. Le prix et l'acheteur peuvent être ajoutés plus tard depuis l'écran normal. */
+function SimpleSaleModal({ a, onClose, onDone }: { a: Animal; onClose: () => void; onDone: () => void }) {
+  const lot = a.kind === 'lot';
+  const [step, setStep] = useState(0);
+  const [n, setN] = useState(1);
+  const { t, lang } = useLang();
+  const { busy, send } = useOp(() => { sayDone(lang, 'toast.sale', t('toast.sale')); onDone(); onClose(); }, t('toast.queued'));
+  const phrases = lot ? ['say.sale.count', 'say.sale.confirm'] : ['say.sale.confirm'];
+  return (
+    <Wizard title={`💰 ${a.name}`} phrases={phrases} step={step} setStep={setStep} onClose={onClose} busy={busy}
+      onSubmit={() => void send('sale', { animalId: a.id, occurredOn: todayIso(), ...(lot ? { qty: n } : {}) }, `Vente (${a.name})`, t('toast.sale'))}>
+      {lot && step === 0 ? <Counter value={n} onChange={setN} max={a.qty ?? undefined} icon="💰" /> : <div className="sbig"><span className="sbtn on" aria-label={`${lot ? n : 1}`}>💰 × {lot ? n : 1}</span></div>}
+    </Wizard>
+  );
+}
+
+/** Déclarer un vol : une seule question, un grand ✔ rouge. */
+function SimpleTheftModal({ a, onClose, onDone }: { a: Animal; onClose: () => void; onDone: () => void }) {
+  const [step, setStep] = useState(0);
+  const { t, lang } = useLang();
+  const { busy, send } = useOp(() => { sayDone(lang, 'toast.theft', t('toast.theft')); onDone(); onClose(); }, t('toast.queued'));
+  return (
+    <Wizard title={`🚨 ${a.name}`} phrases={['say.theft.confirm']} step={step} setStep={setStep} onClose={onClose} busy={busy} danger
+      onSubmit={() => void send('theft.declare', { animalId: a.id }, `Vol déclaré (${a.name})`, t('toast.theft'))}>
+      <div className="sbig"><span className="sbtn on" aria-label="vol">🚨</span></div>
+    </Wizard>
   );
 }
 
@@ -618,16 +669,18 @@ export function AnimalPage({ id }: { id: string }) {
       {tab === 'photos' && (
         <Card title="Photos" actions={(isOwner || isVet) && !locked ? <button className="btn sm pri" onClick={() => setModal('photo')}>Ajouter</button> : undefined}>
           {!an.photos.length ? <Empty icon="image" title="Aucune photo" /> : (
-            <div className="photos">{an.photos.map((p) => <figure key={p.id}><img src={photoSrc(p.url)} alt={`Photo de ${an.name}`} loading="lazy" />{isOwner && <button className="btn sm" onClick={() => rmPhoto(p.id)}>Retirer</button>}</figure>)}</div>
+            <div className="photos">{!comfort().lite && an.photos.map((p) => <figure key={p.id}><img src={photoSrc(p.url)} alt={`Photo de ${an.name}`} loading="lazy" />{isOwner && <button className="btn sm" onClick={() => rmPhoto(p.id)}>Retirer</button>}</figure>)}</div>
           )}
         </Card>
       )}
 
       {modal === 'event' && <EventModal a={an} onClose={close} onDone={reload} correct={correct} />}
-      {modal === 'mortalite' && <MortalityModal a={an} onClose={close} onDone={reload} />}
+      {modal === 'mortalite' && (user?.prefs.simple ? <SimpleMortalityModal a={an} onClose={close} onDone={reload} /> : <MortalityModal a={an} onClose={close} onDone={reload} />)}
       {modal === 'case' && (user?.prefs.simple ? <SimpleCaseModal a={an} onClose={close} onDone={reload} /> : <CaseModal a={an} onClose={close} onDone={reload} />)}
-      {(modal === 'sale' || modal === 'slaughter' || modal === 'transfer') && <FlowModal a={an} kind={modal} onClose={close} onDone={reload} />}
-      {(modal === 'theft' || modal === 'recovery') && <SimpleActionModal a={an} kind={modal} onClose={close} onDone={reload} />}
+      {modal === 'sale' && user?.prefs.simple && <SimpleSaleModal a={an} onClose={close} onDone={reload} />}
+      {(modal === 'slaughter' || modal === 'transfer' || (modal === 'sale' && !user?.prefs.simple)) && <FlowModal a={an} kind={modal} onClose={close} onDone={reload} />}
+      {modal === 'theft' && user?.prefs.simple && <SimpleTheftModal a={an} onClose={close} onDone={reload} />}
+      {((modal === 'theft' && !user?.prefs.simple) || modal === 'recovery') && <SimpleActionModal a={an} kind={modal} onClose={close} onDone={reload} />}
       {modal === 'listing' && <ListingModal a={an} onClose={close} onDone={reload} />}
       {modal === 'invite' && <InviteModal a={an} onClose={close} onDone={reload} />}
       {modal === 'photo' && <PhotoModal a={an} onClose={close} onDone={reload} />}

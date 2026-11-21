@@ -16,3 +16,28 @@ jobs:
       - run: pnpm install --frozen-lockfile=false
       - run: pnpm --filter @carnet/api typecheck
       - run: pnpm --filter @carnet/api test
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile=false
+      - run: pnpm --filter @carnet/web typecheck
+      - run: pnpm --filter @carnet/web i18n:check
+      - run: pnpm --filter @carnet/web build
+      - run: pnpm --filter @carnet/web exec playwright install --with-deps chromium
+      # Tests de navigateur contre un faux serveur d'API (test/mock-server.mjs) : ils vérifient l'interface, pas le backend.
+      - run: pnpm --filter @carnet/web test:e2e
+      - run: pnpm --filter @carnet/web test:simple
+      - run: pnpm --filter @carnet/web test:simple2
+      - run: pnpm --filter @carnet/web test:map
+      - run: pnpm --filter @carnet/web test:campagnes
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: captures-echec
+          path: apps/web/test/*.png

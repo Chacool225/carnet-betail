@@ -1,13 +1,32 @@
 import { api, cachedGet, qs } from '../api/client';
 import type { AccessItem, AgentOverview, Alert, Page, Animal, Reminder, StatsOverview, ZoneStats } from '../api/types';
 import { Badge, Card, Empty, ErrorBox, Icon, PageHead, Spinner, Speak, Stat, useAction, useAutoSpeak, useQuery } from '../ui/kit';
+import { Tutorial, tutoSeen } from '../ui/tutorial';
+import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../ui/auth';
 import { Link } from '../lib/router';
 import { date, num, pct, SPECIES } from '../lib/format';
 import { AlertList } from './alerts';
-import { useLang, type Key } from '../i18n';
+import { playPhrase, useLang, type Key } from '../i18n';
+import { comfort, speakText } from '../lib/voice';
+import { PICTO } from '../lib/picto';
+
+/** Rappel discret des campagnes de vaccination en cours (hors mode simple : c'est du texte à lire). */
+function CampaignsBanner() {
+  const q = useQuery(() => api.get<{ items: { id: string; inProgress: boolean }[] }>('/campaigns?status=active'), []);
+  const n = q.data?.items.filter((c) => c.inProgress).length ?? 0;
+  if (!n) return null;
+  return <div className="banner info" role="status"><Link to="/campagnes"><b>{n} campagne{n > 1 ? 's' : ''} de vaccination en cours</b> · voir le détail</Link></div>;
+}
 
 export function Home() {
+  const { user } = useAuth();
+  if (!user) return null;
+  const banner = user.role !== 'particulier' && !user.prefs.simple ? <CampaignsBanner /> : null;
+  return <>{banner}<HomeByRole /></>;
+}
+
+function HomeByRole() {
   const { user } = useAuth();
   if (!user) return null;
   switch (user.role) {
@@ -68,25 +87,39 @@ function EleveurHome() {
 }
 
 const TILES: { to: string; icon: string; label: Key; say: Key }[] = [
-  { to: '/animaux', icon: '🐄', label: 'tile.myAnimals', say: 'say.myAnimals' },
-  { to: '/animaux/nouveau', icon: '➕', label: 'tile.addAnimal', say: 'say.addAnimal' },
-  { to: '/animaux?do=maladie', icon: '🤒', label: 'tile.sick', say: 'say.sick' },
-  { to: '/scan', icon: '📷', label: 'tile.scan', say: 'say.scan' },
-  { to: '/marche', icon: '🛒', label: 'tile.market', say: 'say.market' },
-  { to: '/alertes', icon: '🔔', label: 'tile.alerts', say: 'say.alerts' },
+  { to: '/animaux', icon: PICTO.animals, label: 'tile.myAnimals', say: 'say.myAnimals' },
+  { to: '/animaux/nouveau', icon: PICTO.add, label: 'tile.addAnimal', say: 'say.addAnimal' },
+  { to: '/animaux?do=maladie', icon: PICTO.sick, label: 'tile.sick', say: 'say.sick' },
+  { to: '/scan', icon: PICTO.scan, label: 'tile.scan', say: 'say.scan' },
+  { to: '/marche', icon: PICTO.market, label: 'tile.market', say: 'say.market' },
+  { to: '/alertes', icon: PICTO.alerts, label: 'tile.alerts', say: 'say.alerts' },
 ];
+
+/** Texte lu pour les rappels : les 6 premiers, ceux en retard sont signalés. */
+const remindersText = (items: Reminder[], intro: string): string => `${intro} ${items.slice(0, 6).map((r) => `${r.animal.name} : ${r.label}${r.overdue ? ', en retard' : ''}`).join('. ')}.`;
 
 function SimpleHome() {
   const { user } = useAuth();
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const reminders = useQuery(() => cachedGet<{ items: Reminder[] }>('/reminders?days=7', user!.id), [], { cached: true });
   const late = reminders.data?.items.length ?? 0;
-  useAutoSpeak(user!.prefs.autoVoice !== false, 'say.home.hello');
+  const [tuto, setTuto] = useState(() => !tutoSeen(user!.id));
+  // À l'ouverture : « Bonjour » puis les rappels de la semaine, lus d'un seul coup (voix française) une fois les rappels chargés.
+  const spoke = useRef(false);
+  useEffect(() => {
+    if (spoke.current || tuto || !comfort().autoVoice || (reminders.loading && !reminders.data)) return;
+    spoke.current = true;
+    const items = reminders.data?.items ?? [];
+    if (lang === 'fr' && items.length) speakText(`${t('say.home.hello')} ${remindersText(items, t('say.reminders.intro'))}`);
+    else playPhrase(lang, 'say.home.hello', t('say.home.hello'));
+  }, [tuto, reminders.loading, reminders.data]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <>
       <PageHead title={t('home.hello', { name: user!.name.split(' ')[0] })} sub={late ? `${late} soin(s) ou vaccin(s) à faire cette semaine` : t('home.whatToDo')}>
         <Speak k="home.whatToDo" text="" />
+        <button type="button" className="icon-btn" aria-label={t('tuto.again')} onClick={() => setTuto(true)}>❓</button>
       </PageHead>
+      {tuto && <Tutorial uid={user!.id} onClose={() => setTuto(false)} />}
       <div className="tiles">
         {TILES.map((tl) => (
           <Link key={tl.to} to={tl.to} className="tile">
@@ -96,6 +129,12 @@ function SimpleHome() {
           </Link>
         ))}
       </div>
+      <button type="button" className="btn pri sread" onClick={() => {
+        const items = reminders.data?.items ?? [];
+        if (!items.length) return playPhrase(lang, 'say.reminders.none', t('say.reminders.none'));
+        // Les rappels sont des données saisies en français : on les lit avec la voix française quand la langue est le français.
+        speakText(remindersText(items, t('say.reminders.intro')));
+      }}>🔔 🔊 {t('say.reminders.read')}</button>
       {late > 0 && <Card title={t('home.thisWeek')}><Reminders items={reminders.data?.items ?? []} /></Card>}
     </>
   );

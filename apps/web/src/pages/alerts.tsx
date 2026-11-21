@@ -1,10 +1,11 @@
 import { api, qs } from '../api/client';
-import type { Alert, Page } from '../api/types';
+import type { Alert, Page, Zone } from '../api/types';
 import { Badge, Empty, ErrorBox, Icon, PageHead, Pager, Spinner, useAction, useQuery } from '../ui/kit';
 import { useAuth } from '../ui/auth';
 import { Link } from '../lib/router';
 import { DateRange, ResetFilters, SearchBox, useUrlFilters } from '../ui/filters';
 import { date } from '../lib/format';
+import { CiMap, type MapPoint } from '../ui/cimap';
 
 const KIND = { vol: 'Vol', sanitaire: 'Sanitaire', anomalie: 'Anomalie' } as const;
 const TONE = { haute: 'red', moyenne: 'amber', basse: 'blue' } as const;
@@ -29,6 +30,29 @@ export function AlertList({ items, empty, onHandle }: { items: Alert[]; empty: s
   );
 }
 
+const RANK = { haute: 3, moyenne: 2, basse: 1 } as const;
+
+/** Carte des alertes encore à traiter : une bulle par zone. Cliquer une zone filtre la liste (recherche sur le nom de la zone). */
+function AlertsMap({ selected, onSelect }: { selected: string; onSelect: (name: string) => void }) {
+  const zones = useQuery(() => api.get<{ items: Zone[] }>('/zones'), []);
+  const open = useQuery(() => api.get<Page<Alert>>(`/alerts${qs({ handled: 'false', limit: 100 })}`), []);
+  if (!zones.data || !open.data) return null;
+  const by = new Map<string, { n: number; rank: number }>();
+  for (const a of open.data.items) if (a.zone) { const c = by.get(a.zone.id) ?? { n: 0, rank: 0 }; c.n++; c.rank = Math.max(c.rank, RANK[a.severity]); by.set(a.zone.id, c); }
+  const pts: MapPoint[] = zones.data.items.filter((z) => z.lat != null && z.lng != null).map((z) => {
+    const c = by.get(z.id);
+    return { id: z.id, name: z.name, lat: z.lat!, lng: z.lng!, count: c?.n ?? 0, tone: c?.rank === 3 ? 'red' : c?.rank === 2 ? 'amber' : 'blue' };
+  });
+  if (!pts.length) return null;
+  const sel = pts.find((p) => p.name === selected)?.id;
+  return (
+    <div className="card alertmap">
+      <CiMap points={pts} selected={sel} label="Carte des alertes à traiter par zone" onSelect={(p) => onSelect(sel === p.id ? '' : p.name)} />
+      <p className="mute">Alertes à traiter par zone (rouge : gravité haute). Touchez une zone pour ne voir que ses alertes, touchez-la encore pour revenir à toutes. Carte schématique.</p>
+    </div>
+  );
+}
+
 export function AlertsPage() {
   const { user } = useAuth();
   const f = useUrlFilters({ q: '', kind: '', handled: 'false', from: '', to: '', order: 'desc' });
@@ -40,6 +64,7 @@ export function AlertsPage() {
   return (
     <>
       <PageHead title="Alertes" sub={user!.role === 'eleveur' || user!.role === 'vet' ? 'Alertes sanitaires de votre zone et celles de vos animaux' : 'Vols, maladies et anomalies'} />
+      <AlertsMap selected={v.q} onSelect={(name) => f.set({ q: name })} />
       <div className="filters">
         <SearchBox value={v.q} onChange={(x) => f.set({ q: x })} placeholder="Titre, animal, zone…" />
         <select aria-label="Type" value={v.kind} onChange={(e) => f.set({ kind: e.target.value })}>

@@ -21,7 +21,9 @@ try {
   await page.getByRole('button', { name: 'Créer la fiche' }).click(); await page.getByRole('heading', { name: 'Bella' }).waitFor();
   await page.goto(base + '/#/profil'); await page.getByLabel(/Mode simple/).click(); await page.waitForTimeout(500);
   await page.goto(base + '/#/'); await page.waitForTimeout(900);
-  ok((await page.evaluate(() => window.__said)).includes('Bonjour. Que voulez-vous faire ?'), "l'accueil simple parle tout seul");
+  ok(await page.getByRole('button', { name: 'Passer' }).count() === 1, 'aide parlée à la première ouverture'); await page.getByRole('button', { name: 'Passer' }).click(); await page.reload(); await page.waitForTimeout(900);
+  ok(await page.getByRole('button', { name: 'Passer' }).count() === 0, "l'aide ne revient pas après l'avoir passée");
+  ok((await page.evaluate(() => window.__said)).some((x) => x.startsWith('Bonjour. Que voulez-vous faire ?')), "l'accueil simple parle tout seul");
   ok(await page.locator('.tile').count() === 6, '6 grosses tuiles');
   await page.goto(base + '/#/animaux'); await page.getByText('Bella').first().click(); await page.getByRole('heading', { name: 'Bella' }).waitFor();
   await page.getByRole('button', { name: /malad/i }).first().click();
@@ -31,13 +33,17 @@ try {
   await page.getByRole('button', { name: 'fièvre' }).click(); await page.getByRole('button', { name: 'toux' }).click();
   await page.getByRole('button', { name: 'Suivant' }).click(); await page.waitForTimeout(600);
   ok((await page.evaluate(() => window.__said)).includes("Combien d'animaux sont malades ?"), 'étape 2 dite');
-  await page.getByRole('button', { name: '+' }).click(); await page.getByRole('button', { name: '+' }).click();
-  ok((await page.locator('output').textContent()) === '3', 'compteur à 3');
+  await page.getByRole('button', { name: '+', exact: true }).click(); await page.getByRole('button', { name: '+', exact: true }).click();
+  const cv = await page.getByLabel('Nombre').inputValue(); ok(cv === '3', 'compteur à 3 (lu : ' + cv + ')');
   await page.getByRole('button', { name: 'Suivant' }).click(); await page.waitForTimeout(600);
-  await page.getByRole('button', { name: 'Envoyer', exact: true }).click(); await page.waitForTimeout(800);
+  ok((await page.evaluate(() => window.__said)).some((x) => x.startsWith('Voulez-vous prendre une photo')), 'étape photo dite');
+  await page.locator('input[type=file]').setInputFiles({ name: 'p.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') });
+  await page.getByRole('button', { name: 'Suivant' }).click(); await page.waitForTimeout(600);
+  await page.getByRole('button', { name: 'Envoyer', exact: true }).click(); await page.waitForTimeout(1200);
+  ok(mock.stats.uploads === 1, 'photo envoyée avec le cas');
   const c = mock.cases[0];
   ok(c && c.affectedCount === 3 && c.symptoms.join() === 'fièvre,toux', 'cas envoyé : 3 têtes, fièvre + toux');
-  ok((await page.evaluate(() => window.__said)).includes("C'est envoyé. Un vétérinaire va être prévenu."), 'confirmation dite');
+  ok((await page.evaluate(() => window.__said)).some((x) => x.startsWith('Cas signalé')), 'confirmation dite');
   ok(errors.length === 0, 'aucune erreur JavaScript ' + errors.join('|'));
 } catch (e) { console.log('FAIL', e.message); fails++; await page.screenshot({ path: 'test/fail.png' }); }
 await browser.close(); mock.server.close();

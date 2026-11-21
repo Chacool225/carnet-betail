@@ -1,3 +1,5 @@
+import { ImportPage } from './pages/import';
+import { CampaignsPage } from './pages/campaigns';
 import { useEffect } from 'react';
 import { RouterProvider, match, navigate, useLoc } from './lib/router';
 import { AuthProvider, useAuth } from './ui/auth';
@@ -22,7 +24,7 @@ import type { Role } from './api/types';
 import { LangProvider } from './i18n';
 
 const AUTH_ROUTES = ['/connexion', '/inscription', '/mot-de-passe-oublie'];
-const ONLY: Record<string, Role[]> = { '/animaux/nouveau': ['eleveur'], '/marche': ['eleveur', 'particulier'], '/demandes': ['eleveur', 'particulier'], '/stats': ['autorite', 'agent'], '/veterinaires': ['autorite'], '/audit': ['autorite'] };
+const ONLY: Record<string, Role[]> = { '/animaux/nouveau': ['eleveur'], '/marche': ['eleveur', 'particulier'], '/demandes': ['eleveur', 'particulier'], '/stats': ['autorite', 'agent'], '/veterinaires': ['autorite'], '/audit': ['autorite'], '/animaux/importer': ['eleveur'] };
 
 const allowedMarket = (r?: Role) => r === 'eleveur' || r === 'particulier';
 
@@ -34,6 +36,8 @@ function Routes() {
   if (path === '/') return <Home />;
   if (path === '/animaux') return <AnimalsPage />;
   if (path === '/animaux/nouveau') return <NewAnimalPage />;
+  if (path === '/animaux/importer') return <ImportPage />;
+  if (path === '/campagnes' || path.startsWith('/campagnes/')) return <CampaignsPage />;
   const a = match('/animaux/:id', path);
   if (a) return <AnimalPage id={a.id!} key={a.id} />;
   if (path === '/historique') return <HistoryPage />;

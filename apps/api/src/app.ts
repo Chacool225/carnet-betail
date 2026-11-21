@@ -27,6 +27,7 @@ import { buyerRoutes } from './modules/buyers/routes.js';
 import { notificationRoutes } from './modules/notifications/routes.js';
 import { photoRoutes } from './modules/photos/routes.js';
 import { auditRoutes } from './modules/audit/routes.js';
+import { campaignRoutes } from './modules/campaigns/routes.js';
 
 export interface BuildOptions {
   config: Config;
@@ -95,6 +96,7 @@ export async function buildApp({ config, db, logger = false }: BuildOptions): Pr
   await app.register(notificationRoutes);
   await app.register(photoRoutes);
   await app.register(auditRoutes);
+  await app.register(campaignRoutes);
 
   return app;
 }

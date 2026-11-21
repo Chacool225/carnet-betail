@@ -16,7 +16,7 @@ export function createMock({ staticDir } = {}) {
     { ...mkUser({ role: 'vet', name: 'Dr Traoré', phone: '0700000010', vet: { orderNumber: 'ONV-1', clinic: null, verified: false } }), password: 'Demo1234!' },
   ];
   const animals = []; const events = []; const cases = []; const flows = []; const seen = new Map(); const tokens = new Map();
-  const stats = { syncCalls: 0, createdAnimals: 0, queries: [] };
+  const campaigns = []; const stats = { campaignBodies: [], syncCalls: 0, createdAnimals: 0, queries: [] };
   // Un animal vendu : il n'est plus dans le cheptel de l'éleveur mais son dossier archivé reste lisible.
   const FORMER_ID = '00000000-0000-4000-8000-0000000000aa';
   const former = { id: FORMER_ID, code: 'CI-BOV-90001', kind: 'individual', species: 'bovin', breed: 'Baoulé', name: 'Tacheté', sex: 'M', bornOn: '2023-02-01', qty: null, qtyInitial: null, avgWeightKg: null, rfid: null, status: 'vendu', createdAt: '2024-01-05T10:00:00Z', updatedAt: '2026-05-10T10:00:00Z' };
@@ -80,6 +80,11 @@ export function createMock({ staticDir } = {}) {
     if (path === '/me' && req.method === 'PATCH') { Object.assign(u, body); return json(res, 200, pub(u)); }
     if (path === '/reminders') return json(res, 200, { items: events.filter((e) => e.nextDueOn).map((e) => ({ eventId: e.id, animal: { id: e.animalId, code: '', name: animals.find((a) => a.id === e.animalId)?.name }, type: e.type, label: e.label, dueOn: e.nextDueOn, overdue: false })) });
     stats.queries.push(path + url.search);
+    if (path === '/campaigns' && req.method === 'GET') return json(res, 200, { items: campaigns });
+    if (path === '/campaigns' && req.method === 'POST') { if (u.role !== 'autorite') return json(res, 403, { code: 'forbidden', message: 'Interdit.' }); const c = { id: randomUUID(), title: body.title, vaccine: body.vaccine, species: body.species ?? null, zone: null, startsOn: body.startsOn, endsOn: body.endsOn, note: body.note ?? null, status: 'active', createdAt: new Date().toISOString(), closedAt: null, inProgress: true, coverage: { eligible: 10, done: 4, rate: 40 } }; campaigns.push(c); stats.campaignBodies.push(body); return json(res, 201, c); }
+    const cm = /^\/campaigns\/([^/]+)(\/close)?$/.exec(path);
+    if (cm) { const c = campaigns.find((x) => x.id === cm[1]); if (!c) return json(res, 404, { code: 'not_found', message: 'Introuvable.' }); if (cm[2]) { c.status = 'close'; c.inProgress = false; return json(res, 200, c); } return json(res, 200, { ...c, byZone: [{ zone: 'Korhogo', eligible: 6, done: 4, rate: 66.7 }, { zone: 'Bouaké', eligible: 4, done: 0, rate: 0 }], mine: u.role === 'eleveur' ? { eligible: 2, done: 1, pending: [{ id: 'x1', code: 'CI-BOV-00001', name: 'Rosalie', qty: null }] } : null }); }
+    if (path === '/animals/import') { const errs = []; body.rows.forEach((r, i) => { if (!String(r.espece ?? '').trim()) errs.push({ line: i + 2, message: 'espèce manquante' }); if (!String(r.nom ?? '').trim()) errs.push({ line: i + 2, message: 'nom manquant' }); }); const out = { total: body.rows.length, valid: body.rows.length - new Set(errs.map((e) => e.line)).size, created: 0, errors: errs, animals: [] }; if (!body.dryRun && !errs.length) { stats.imported = body.rows.length; out.created = body.rows.length; } return json(res, 200, out); }
     if (path === '/alerts') return json(res, 200, { items: [], total: 0, page: 1, limit: 20 });
     if (path === '/me/history') {
       const f = (q.get('q') ?? '').toLowerCase(), c = q.get('category'), from = q.get('from'), to = q.get('to');

@@ -5,8 +5,8 @@ export type Category = (typeof CATEGORIES)[number];
 /** Motifs LIKE des actions de chaque catégorie. */
 export const CATEGORY_PATTERNS: Record<Category, string[]> = {
   compte: ['auth.%', 'vet.%'],
-  animal: ['animal.created', 'animal.updated', 'animal.photo_%'],
-  sante: ['health.%', 'animal.mortality', 'case.%'],
+  animal: ['animal.created', 'animal.imported', 'animal.updated', 'animal.photo_%'],
+  sante: ['health.%', 'animal.mortality', 'case.%', 'campaign.%'],
   mouvement: ['animal.sold', 'animal.slaughtered', 'animal.transferred', 'animal.theft_declared', 'animal.recovered'],
   acces: ['access.%'],
   marche: ['market.%'],
@@ -41,6 +41,9 @@ export function describeAction(action: string, d: Record<string, any> | null, ct
     case 'auth.pin_changed': return 'Code à 4 chiffres changé';
     case 'vet.verified': return "Numéro d'ordre d'un vétérinaire vérifié";
     case 'animal.created': return 'Fiche créée';
+    case 'animal.imported': return 'Fiche importée depuis un tableur';
+    case 'campaign.created': return `Campagne lancée : ${x.title ?? ''}`.trim();
+    case 'campaign.closed': return `Campagne clôturée : ${x.title ?? ''}`.trim();
     case 'animal.updated': return 'Fiche modifiée';
     case 'animal.photo_added': return 'Photo ajoutée';
     case 'animal.photo_removed': return 'Photo retirée';
