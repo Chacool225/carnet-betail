@@ -14,8 +14,10 @@ export function createMock({ staticDir } = {}) {
     { ...mkUser({ role: 'autorite', name: 'Direction Élevage', phone: '0505050505', zone: null }), password: 'Demo1234!' },
     { ...mkUser({ role: 'particulier', name: 'Koffi Yao', phone: '0700000099', zone: null }), password: 'Demo1234!' },
     { ...mkUser({ role: 'vet', name: 'Dr Traoré', phone: '0700000010', vet: { orderNumber: 'ONV-1', clinic: null, verified: false } }), password: 'Demo1234!' },
+    { ...mkUser({ role: 'agent', name: 'Agent Soro', phone: '0103040506' }), password: 'Demo1234!' },
   ];
   const animals = []; const events = []; const cases = []; const flows = []; const seen = new Map(); const tokens = new Map();
+  const tags = Array.from({ length: 6 }, (_, i) => ({ rfid: `99900000000010${i + 1}`, batch: 'DEMO-STOCK', source: 'genere', createdAt: new Date().toISOString(), animalId: null }));
   const campaigns = []; const stats = { campaignBodies: [], syncCalls: 0, createdAnimals: 0, queries: [] };
   // Un animal vendu : il n'est plus dans le cheptel de l'éleveur mais son dossier archivé reste lisible.
   const FORMER_ID = '00000000-0000-4000-8000-0000000000aa';
@@ -39,6 +41,19 @@ export function createMock({ staticDir } = {}) {
       const a = { id: randomUUID(), code: `CI-BOV-${String(++seq).padStart(5, '0')}`, kind: p.kind, species: p.species, breed: p.breed ?? null, name: p.name, sex: p.sex ?? null, bornOn: p.bornOn ?? null, status: 'actif', qty: p.kind === 'lot' ? p.qty : null, qtyInitial: p.kind === 'lot' ? p.qty : null, avgWeightKg: p.avgWeightKg ?? null, rfid: p.rfid ?? null, ownerId: u.id, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
       animals.push(a); stats.createdAnimals++; log(u, 'animal.created', 'animal', 'Création de la fiche', a);
       return { status: 201, body: { id: a.id, code: a.code } };
+    },
+    'tag.attach': (p, u) => {
+      if (u.role !== 'agent') return fail(403, 'forbidden', 'Seul un agent de terrain associe une boucle.');
+      const rfid = String(p.rfid ?? '').replace(/\s/g, '');
+      const a = animals.find((x) => x.code === String(p.code).toUpperCase());
+      if (!a) return fail(404, 'animal_not_found', 'Aucun animal ne porte ce code.');
+      if (a.kind === 'lot') return fail(422, 'lot_no_tag', "Un lot n'a pas de boucle RFID.");
+      if (a.rfid) return fail(409, 'animal_already_tagged', 'Cet animal a déjà une boucle.', { animalId: a.id, rfid: a.rfid });
+      const t = tags.find((x) => x.rfid === rfid);
+      if (!t) return fail(404, 'tag_unknown', "Cette boucle n'est pas dans le stock. Demandez à l'autorité de l'ajouter.");
+      if (t.animalId) return fail(409, 'tag_used', 'Cette boucle est déjà associée à un autre animal.');
+      t.animalId = a.id; a.rfid = rfid; stats.attached = (stats.attached ?? 0) + 1;
+      return { status: 200, body: { id: a.id, code: a.code, rfid } };
     },
     'animal.update': (p) => { const a = animals.find((x) => x.id === p.animalId); if (!a) return fail(404, 'not_found', 'Introuvable'); if (p.baseUpdatedAt && p.baseUpdatedAt !== a.updatedAt) return fail(409, 'conflict_stale', 'Modifié ailleurs'); Object.assign(a, { name: p.name ?? a.name, breed: p.breed ?? a.breed, updatedAt: new Date().toISOString() }); return { status: 200, body: { id: a.id } }; },
     'health.create': (p, u) => {
@@ -84,6 +99,12 @@ export function createMock({ staticDir } = {}) {
     if (path === '/campaigns' && req.method === 'POST') { if (u.role !== 'autorite') return json(res, 403, { code: 'forbidden', message: 'Interdit.' }); const c = { id: randomUUID(), title: body.title, vaccine: body.vaccine, species: body.species ?? null, zone: null, startsOn: body.startsOn, endsOn: body.endsOn, note: body.note ?? null, status: 'active', createdAt: new Date().toISOString(), closedAt: null, inProgress: true, coverage: { eligible: 10, done: 4, rate: 40 } }; campaigns.push(c); stats.campaignBodies.push(body); return json(res, 201, c); }
     const cm = /^\/campaigns\/([^/]+)(\/close)?$/.exec(path);
     if (cm) { const c = campaigns.find((x) => x.id === cm[1]); if (!c) return json(res, 404, { code: 'not_found', message: 'Introuvable.' }); if (cm[2]) { c.status = 'close'; c.inProgress = false; return json(res, 200, c); } return json(res, 200, { ...c, byZone: [{ zone: 'Korhogo', eligible: 6, done: 4, rate: 66.7 }, { zone: 'Bouaké', eligible: 4, done: 0, rate: 0 }], mine: u.role === 'eleveur' ? { eligible: 2, done: 1, pending: [{ id: 'x1', code: 'CI-BOV-00001', name: 'Rosalie', qty: null }] } : null }); }
+    if (path === '/animals/lookup') { const a = animals.find((x) => x.code === q.get('code')); if (!a) return json(res, 404, { code: 'animal_not_found', message: 'Aucun animal ne correspond à ce code.' }); return json(res, 200, { id: a.id, code: a.code, species: a.species, kind: a.kind, name: a.name, status: a.status ?? 'actif', zone: 'Korhogo', ownerName: owner.name, stolen: false, hasRfid: !!a.rfid, access: 'agent' }); }
+    if (path === '/tags/summary') return json(res, 200, { total: tags.length, free: tags.filter((t) => !t.animalId).length, attached: tags.filter((t) => t.animalId).length, batches: [{ batch: 'DEMO-STOCK', source: 'genere', createdAt: new Date().toISOString(), total: tags.length, free: tags.filter((t) => !t.animalId).length }] });
+    if (path === '/tags' && req.method === 'GET') { const l = tags.filter((t) => !q.get('status') || (q.get('status') === 'libre') === !t.animalId); return json(res, 200, { total: l.length, items: l.map((t) => ({ rfid: t.rfid, batch: t.batch, source: t.source, createdAt: t.createdAt, status: t.animalId ? 'attribuee' : 'libre', animal: t.animalId ? { id: t.animalId, code: animals.find((a) => a.id === t.animalId)?.code ?? '', name: null } : null, attachedAt: null, attachedBy: null })) }); }
+    if (path === '/tags/generate') { stats.generated = body; for (let i = 0; i < body.count; i++) tags.push({ rfid: `999${String(tags.length + 1000).padStart(12, '0')}`, batch: body.batch ?? 'GEN', source: 'genere', createdAt: new Date().toISOString(), animalId: null }); return json(res, 201, { batch: body.batch ?? 'GEN', count: body.count }); }
+    if (path === '/tags/import') { stats.imported = body; const bad = []; body.rfids.forEach((r, i) => { const v = String(r).replace(/\s/g, ''); if (v && !/^\d{15}$/.test(v)) bad.push({ line: i + 1, message: `« ${r} » n'est pas un numéro de boucle valide (15 chiffres).` }); }); if (bad.length) return json(res, 422, { code: 'import_invalid', message: `${bad.length} ligne(s) à corriger, aucune boucle importée.`, details: bad }); let added = 0; for (const r of body.rfids) { const v = String(r).replace(/\s/g, ''); if (v && !tags.some((t) => t.rfid === v)) { tags.push({ rfid: v, batch: 'IMP', source: 'importe', createdAt: new Date().toISOString(), animalId: null }); added++; } } return json(res, 201, { batch: 'IMP', added, skipped: 0 }); }
+    if (path === '/animals/rfid-check') { const r = url.searchParams.get('rfid'); return json(res, 200, { rfid: r, available: !animals.some((a) => a.rfid === r) && r !== '384000000000431' }); }
     if (path === '/animals/import') { const errs = []; body.rows.forEach((r, i) => { if (!String(r.espece ?? '').trim()) errs.push({ line: i + 2, message: 'espèce manquante' }); if (!String(r.nom ?? '').trim()) errs.push({ line: i + 2, message: 'nom manquant' }); }); const out = { total: body.rows.length, valid: body.rows.length - new Set(errs.map((e) => e.line)).size, created: 0, errors: errs, animals: [] }; if (!body.dryRun && !errs.length) { stats.imported = body.rows.length; out.created = body.rows.length; } return json(res, 200, out); }
     if (path === '/alerts') return json(res, 200, { items: [], total: 0, page: 1, limit: 20 });
     if (path === '/me/history') {
@@ -207,5 +228,5 @@ export function createMock({ staticDir } = {}) {
     if (!existsSync(f) || statSync(f).isDirectory()) f = join(staticDir, 'index.html');
     res.writeHead(200, { 'content-type': MIME[extname(f)] ?? 'application/octet-stream' }); res.end(readFileSync(f));
   }
-  return { server: createServer(handler), stats, animals, cases };
+  return { server: createServer(handler), stats, animals, cases, tags };
 }

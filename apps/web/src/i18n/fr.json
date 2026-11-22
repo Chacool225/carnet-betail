@@ -115,5 +115,6 @@
  "toast.created": "Fiche créée",
  "toast.queued": "Enregistré sur le téléphone. Il sera envoyé au retour du réseau.",
  "toast.photoLater": "La photo n'est pas partie : pas de réseau. Vous pourrez l'ajouter plus tard.",
- "nav.campaigns": "Campagnes"
+ "nav.campaigns": "Campagnes",
+ "nav.tags": "Boucles"
 }

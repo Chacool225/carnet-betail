@@ -34,9 +34,9 @@ try {
   await btn('Bovin').click(); await btn('Suivant').click(); await page.waitForTimeout(500);
   ok((await said()).includes('Dites ou écrivez son nom.'), 'étape nom dite');
   ok((await page.evaluate(() => window.__rate)).every((r) => r === 0.75), 'voix lente appliquée');
-  await page.getByRole('textbox', { name: 'Bovin' }).fill('Bella'); await btn('Suivant').click(); await page.waitForTimeout(400);
+  await page.getByRole('textbox', { name: 'Bovin' }).fill('Bella'); await btn('Suivant').click(); await page.waitForTimeout(600);
   await btn('Envoyer').click(); await page.waitForTimeout(900);
-  ok(mock.animals.some((a) => a.name === 'Bella' && a.species === 'bovin'), 'fiche créée par l\'assistant en images');
+  ok(mock.animals.some((a) => a.name === 'Bella' && a.species === 'bovin' ), 'fiche créée par l\'assistant en images');
   ok(await page.locator('.bigflash.ok').count() === 1 || (await said()).includes('Fiche créée'), 'retour de succès (grand ✔ ou voix)');
   // lot de volailles : étape nombre
   await page.goto(base + '/#/animaux/nouveau'); await btn('Volaille').click(); await btn('Suivant').click();

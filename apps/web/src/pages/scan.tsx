@@ -15,12 +15,12 @@ export function parseCode(raw: string): { code?: string; rfid?: string } | null 
   const url = /(?:\/a\/|code=)([A-Za-z0-9-]{5,30})/.exec(t);
   if (url) return { code: url[1]!.toUpperCase() };
   const compact = t.replace(/\s+/g, '');
-  if (/^[0-9A-Fa-f]{10,24}$/.test(compact)) return { rfid: compact.toUpperCase() };
+  if (/^(?:\d{15}|(?=[0-9A-F]*[A-F])[0-9A-F]{10,24})$/i.test(compact)) return { rfid: compact.toUpperCase() }; // 15 chiffres (ISO) ou ancienne boucle hexadécimale
   if (/^[A-Za-z0-9-]{5,30}$/.test(compact)) return { code: compact.toUpperCase() };
   return null;
 }
 
-function CameraScanner({ onCode }: { onCode: (v: string) => void }) {
+export function CameraScanner({ onCode }: { onCode: (v: string) => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const [state, setState] = useState<'idle' | 'on' | 'error'>('idle');
   const supported = typeof window !== 'undefined' && 'BarcodeDetector' in window && !!navigator.mediaDevices?.getUserMedia;

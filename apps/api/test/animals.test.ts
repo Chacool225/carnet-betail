@@ -71,6 +71,23 @@ describe('création', () => {
     expect(dup.statusCode).toBe(409);
     expect(dup.json().code).toBe('rfid_taken');
   });
+  it('boucle officielle : 15 chiffres (ISO 11784/11785), ni plus ni moins', async () => {
+    const iso = await call('POST', '/animals', awa, { ...cow, name: 'Boucle ISO', rfid: '384000000000777' });
+    expect(iso.statusCode).toBe(201);
+    expect(iso.json().rfid).toBe('384000000000777');
+    for (const bad of ['38400000000077', '3840000000007777', '1234567890']) {
+      const r = await call('POST', '/animals', awa, { ...cow, name: 'Mauvaise', rfid: bad });
+      expect(r.statusCode, bad).toBe(422);
+    }
+  });
+  it('vérification d\'un numéro de boucle : libre ou déjà pris, sans fuite d\'information', async () => {
+    const taken = await call('GET', '/animals/rfid-check?rfid=384000000000431', awa);
+    expect(taken.statusCode).toBe(200);
+    expect(taken.json()).toEqual({ rfid: '384000000000431', available: false });
+    expect((await call('GET', '/animals/rfid-check?rfid=384000000000999', awa)).json().available).toBe(true);
+    expect((await call('GET', '/animals/rfid-check?rfid=1234', awa)).statusCode).toBe(422);
+    expect((await ctx.app.inject({ method: 'GET', url: '/animals/rfid-check?rfid=384000000000431' })).statusCode).toBe(401);
+  });
   it('un échec de création ne laisse rien (transaction)', async () => {
     const before = (await ctx.db.query('SELECT count(*)::int AS n FROM animals'))[0]!.n;
     await call('POST', '/animals', awa, { ...cow, name: 'Raté', rfid: 'AABBCCDDEEFF' });
@@ -152,7 +169,7 @@ describe('scan (lookup)', () => {
     expect(byCode.statusCode).toBe(200);
     expect(byCode.json().ownerName).toBe('Seydou Traoré');
     expect(byCode.json().access).toBe('vet');
-    const byRfid = await call('GET', '/animals/lookup?rfid=0a1b2c3d4e5f', awa);
+    const byRfid = await call('GET', '/animals/lookup?rfid=384000000000431', awa);
     expect(byRfid.json().code).toBe('CI-BOV-00431');
     expect(byRfid.json().access).toBeNull(); // carte publique seulement, pas le dossier
     expect(byRfid.json()).not.toHaveProperty('breed');
@@ -160,7 +177,7 @@ describe('scan (lookup)', () => {
   it('404 si inconnu, 422 si les deux ou aucun paramètre', async () => {
     expect((await call('GET', '/animals/lookup?code=CI-BOV-99999', awa)).json().code).toBe('animal_not_found');
     expect((await call('GET', '/animals/lookup', awa)).statusCode).toBe(422);
-    expect((await call('GET', '/animals/lookup?code=CI-BOV-00431&rfid=0A1B2C3D4E5F', awa)).statusCode).toBe(422);
+    expect((await call('GET', '/animals/lookup?code=CI-BOV-00431&rfid=384000000000431', awa)).statusCode).toBe(422);
   });
 });
 

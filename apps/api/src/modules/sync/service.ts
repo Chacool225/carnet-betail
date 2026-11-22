@@ -9,12 +9,14 @@ import { CASE_SELECT, EVENT_SELECT, createCase, createEvent, declareMortality, t
 import { createCaseBody, createEventBody, mortalityBody, updateCaseBody } from '../health/schemas.js';
 import { declareTheft, sell } from '../movements/service.js';
 import { sellBody, theftBody } from '../movements/schemas.js';
+import { attach as attachTag } from '../tags/service.js';
+import { attachBody as attachTagBody } from '../tags/schemas.js';
 
 export const MAX_OPS = 100;
 
 export const opSchema = z.object({
   clientId: z.string().uuid(),
-  type: z.enum(['animal.create', 'animal.update', 'health.create', 'mortality.declare', 'case.create', 'case.update', 'sale', 'theft.declare']),
+  type: z.enum(['animal.create', 'animal.update', 'health.create', 'mortality.declare', 'case.create', 'case.update', 'sale', 'theft.declare', 'tag.attach']),
   payload: z.record(z.unknown()),
 });
 export const batchBody = z.object({ ops: z.array(opSchema).min(1).max(MAX_OPS) });
@@ -88,6 +90,11 @@ const handlers: Record<Op['type'], Handler> = {
     const { animalId, ...rest } = p;
     const r = await sell(db, auth, await resolveRef(db, auth, animalId, 'animalId'), sellBody.parse(rest));
     return { id: r.animalId, status: r.status, qty: r.qty };
+  },
+  'tag.attach': async (db, auth, p) => {
+    if (auth.role !== 'agent') throw forbidden('Seul un agent de terrain associe une boucle.');
+    const r = await attachTag(db, auth, attachTagBody.parse(p));
+    return { id: r.animalId, code: r.code, rfid: r.rfid };
   },
   'theft.declare': async (db, auth, p) => {
     const { animalId, ...rest } = p;

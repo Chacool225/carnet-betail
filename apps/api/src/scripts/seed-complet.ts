@@ -343,7 +343,7 @@ export async function seedComplet(q: Queryable, now: Date = new Date()): Promise
 
   // --- Kouadio (Seydou, Ferkessédougou) : suivi vétérinaire, pesées, suspicion de fièvre aphteuse écartée.
   const K = ANIMAL.kouadio;
-  await flow(K, 'identification', 128, { note: 'Boucle 0A1B2C3D4E5F', by: U.seydou, hour: 8 });
+  await flow(K, 'identification', 128, { note: 'Boucle 384000000000431', by: U.seydou, hour: 8 });
   audit(T(128, 8, 5), U.seydou, K, 'animal.created', { code: 'CI-BOV-00431', kind: 'individual', species: 'bovin' });
   for (const [ago, kg] of [[100, 285], [70, 312], [40, 340], [10, 365]] as const) await flow(K, 'pesee', ago, { weight: kg, by: U.seydou, note: `Pesée au pont-bascule` });
   // Le vaccin « charbon » du seed minimal a été inséré sans journal : on lui ajoute sa ligne d'audit.
@@ -395,7 +395,7 @@ export async function seedComplet(q: Queryable, now: Date = new Date()): Promise
 
   // --- Noiraud (Awa) : jeune taureau en vente, négociation avec trois acheteurs.
   const NO = ANIMAL.noiraud;
-  await animal({ id: NO, code: 'CI-BOV-00500', kind: 'individual', species: 'bovin', breed: "N'Dama", name: 'Noiraud', sex: 'M', bornOn: '2024-03-01', owner: U.awa, zone: Z.korhogo, rfid: 'AA11BB22CC33', ago: 90 });
+  await animal({ id: NO, code: 'CI-BOV-00500', kind: 'individual', species: 'bovin', breed: "N'Dama", name: 'Noiraud', sex: 'M', bornOn: '2024-03-01', owner: U.awa, zone: Z.korhogo, rfid: '384000000000500', ago: 90 });
   await grant(NO, U.yao, 'enregistrement', 90);
   await flow(NO, 'pesee', 60, { weight: 280, by: U.awa });
   await flow(NO, 'pesee', 30, { weight: 310, by: U.awa });
@@ -687,6 +687,16 @@ export async function seedComplet(q: Queryable, now: Date = new Date()): Promise
   // Quelques rappels sont déjà lus, d'autres non : l'écran des notifications montre les deux états.
   await q.query("UPDATE notifications SET read_at = created_at + interval '3 hours' WHERE kind = 'reminder' AND title LIKE 'En retard%' AND user_id = $1", [U.moussa]);
 
+  // Stock de boucles : celles déjà posées sur les fiches de démonstration, et 30 boucles libres pour essayer l'attribution (compte agent : Soro, zone Korhogo).
+  await q.query(
+    `INSERT INTO rfid_tags (rfid, source, batch, created_by, animal_id, attached_by, attached_at)
+     SELECT a.rfid, 'importe', 'DEMO-LISTE', $1, a.id, $2, a.created_at FROM animals a WHERE a.rfid IS NOT NULL ON CONFLICT DO NOTHING`,
+    [U.autorite, U.soro],
+  );
+  await q.query(
+    `INSERT INTO rfid_tags (rfid, source, batch, created_by) SELECT '999000000000' || lpad(n::text, 3, '0'), 'genere', 'DEMO-STOCK', $1 FROM generate_series(101, 130) n ON CONFLICT DO NOTHING`,
+    [U.autorite],
+  );
   await verify(q);
   return { skipped: false, counts: await tableCounts(q) };
 
@@ -739,7 +749,7 @@ const KNOWN_ACTIONS = [
   'animal.created', 'animal.updated', 'animal.photo_added', 'animal.photo_removed', 'health.recorded', 'health.corrected', 'animal.mortality', 'case.opened', 'case.updated',
   'animal.sold', 'animal.slaughtered', 'animal.transferred', 'animal.theft_declared', 'animal.recovered', 'access.granted', 'access.renewed', 'access.revoked',
   'market.listed', 'market.unlisted', 'market.request_sent', 'market.request_accepted', 'market.request_refused', 'market.request_cancelled', 'market.agreement',
-  'animal.split_received', 'market.sold_to_buyer', 'alert.handled',
+  'animal.split_received', 'market.sold_to_buyer', 'alert.handled', 'tag.attached', 'tags.generated', 'tags.imported',
 ];
 
 async function tableCounts(q: Queryable): Promise<Record<string, number>> {

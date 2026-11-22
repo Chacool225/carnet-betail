@@ -23,7 +23,7 @@ const KEY_ALIASES: Record<string, string> = {
   poids: 'poids', 'poids moyen': 'poids', boucle: 'boucle', rfid: 'boucle', zone: 'zone',
 };
 const SPECIES_ALIASES: Record<string, Species> = {
-  bovin: 'bovin', boeuf: 'bovin', vache: 'bovin', taureau: 'bovin', ovin: 'ovin', mouton: 'ovin', brebis: 'ovin', caprin: 'caprin', chevre: 'caprin',
+  bovin: 'bovin', boeuf: 'bovin', vache: 'bovin', taureau: 'bovin', ovin: 'ovin', mouton: 'ovin', brebis: 'ovin', caprin: 'caprin', chevre: 'caprin', equide: 'equide', cheval: 'equide', ane: 'equide', chien: 'chien', chat: 'chat',
   porcin: 'porcin', porc: 'porcin', cochon: 'porcin', volaille: 'volaille', poulet: 'volaille', poule: 'volaille', lapin: 'lapin', poisson: 'poisson',
 };
 

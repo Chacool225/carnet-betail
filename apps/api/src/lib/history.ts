@@ -42,6 +42,9 @@ export function describeAction(action: string, d: Record<string, any> | null, ct
     case 'vet.verified': return "Numéro d'ordre d'un vétérinaire vérifié";
     case 'animal.created': return 'Fiche créée';
     case 'animal.imported': return 'Fiche importée depuis un tableur';
+    case 'tag.attached': return `Boucle ${x.rfid ?? ''} associée à l'animal`.trim();
+    case 'tags.generated': return `Boucles générées : ${x.count ?? ''} (${x.batch ?? ''})`.trim();
+    case 'tags.imported': return `Boucles importées : ${x.added ?? ''} (${x.batch ?? ''})`.trim();
     case 'campaign.created': return `Campagne lancée : ${x.title ?? ''}`.trim();
     case 'campaign.closed': return `Campagne clôturée : ${x.title ?? ''}`.trim();
     case 'animal.updated': return 'Fiche modifiée';

@@ -16,7 +16,8 @@
     "test:simple2": "node test/simple2.mjs",
     "audio:check": "node scripts/audio-check.mjs",
     "test:campagnes": "node test/campagnes.mjs",
-    "test:voix": "node test/voix.mjs"
+    "test:voix": "node test/voix.mjs",
+    "test:boucles": "node test/boucles.mjs"
   },
   "dependencies": {
     "react": "^19.0.0",

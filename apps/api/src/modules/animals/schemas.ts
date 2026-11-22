@@ -1,21 +1,22 @@
 import { z } from 'zod';
 import { boolParam, dateParam, rangeCheck } from '../../lib/filters.js';
 
-export const SPECIES = ['bovin', 'ovin', 'caprin', 'porcin', 'volaille', 'lapin', 'poisson'] as const;
+export const SPECIES = ['bovin', 'ovin', 'caprin', 'porcin', 'equide', 'chien', 'chat', 'volaille', 'lapin', 'poisson'] as const;
 export type Species = (typeof SPECIES)[number];
 
 /** Préfixe du code public : CI-BOV-01000 */
 export const SPECIES_PREFIX: Record<Species, string> = {
-  bovin: 'BOV', ovin: 'OVI', caprin: 'CAP', porcin: 'POR', volaille: 'VOL', lapin: 'LAP', poisson: 'POI',
+  bovin: 'BOV', ovin: 'OVI', caprin: 'CAP', porcin: 'POR', equide: 'EQU', chien: 'CHI', chat: 'CHA', volaille: 'VOL', lapin: 'LAP', poisson: 'POI',
 };
 
-/** Volaille, lapin et poisson se gèrent en lots ; bovin, ovin et caprin un par un ; le porc des deux façons. */
+/** Volaille, lapin et poisson se gèrent en lots ; bovin, ovin, caprin, équidé, chien et chat un par un ; le porc des deux façons. */
 export const LOT_ONLY: Species[] = ['volaille', 'lapin', 'poisson'];
-export const INDIVIDUAL_ONLY: Species[] = ['bovin', 'ovin', 'caprin'];
+export const INDIVIDUAL_ONLY: Species[] = ['bovin', 'ovin', 'caprin', 'equide', 'chien', 'chat'];
 
 export const MAX_PHOTOS = 10; // RG10
 
-const rfid = z.string().trim().toUpperCase().regex(/^[0-9A-F]{10,24}$/, 'Boucle RFID : 10 à 24 caractères hexadécimaux.');
+/** Boucle officielle : 15 chiffres (ISO 11784/11785). On garde aussi les anciennes boucles hexadécimales (10 à 24 caractères dont au moins une lettre) ; un numéro fait de chiffres seuls doit avoir exactement 15 chiffres. */
+const rfid = z.string().trim().toUpperCase().regex(/^(?:\d{15}|(?=[0-9A-F]*[A-F])[0-9A-F]{10,24})$/, 'Boucle RFID : 15 chiffres (norme ISO 11784/11785).');
 const photoUrl = z
   .string()
   .trim()
@@ -92,6 +93,7 @@ export const listQuery = z
   .superRefine(rangeCheck([['createdFrom', 'createdTo'], ['bornFrom', 'bornTo'], ['exitFrom', 'exitTo']]));
 export type ListQuery = z.infer<typeof listQuery>;
 
+export const rfidCheckQuery = z.object({ rfid });
 export const lookupQuery = z
   .object({ code: z.string().trim().toUpperCase().min(5).max(30).optional(), rfid: rfid.optional() })
   .refine((v) => !!v.code !== !!v.rfid, { message: 'Indiquez code ou rfid, pas les deux.' });

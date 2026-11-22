@@ -20,7 +20,7 @@ const NAV: Record<Role, { to: string; label: Key; icon: string }[]> = {
   ],
   agent: [
     { to: '/', label: 'nav.zone', icon: 'home' }, { to: '/animaux', label: 'nav.animals', icon: 'cow' }, { to: '/scan', label: 'nav.scan', icon: 'scan' },
-    { to: '/alertes', label: 'nav.alerts', icon: 'bell' }, { to: '/historique', label: 'nav.history', icon: 'list' },
+    { to: '/boucles', label: 'nav.tags', icon: 'scan' }, { to: '/alertes', label: 'nav.alerts', icon: 'bell' }, { to: '/historique', label: 'nav.history', icon: 'list' },
   ],
   particulier: [
     { to: '/', label: 'nav.home', icon: 'home' }, { to: '/marche', label: 'nav.market', icon: 'shop' }, { to: '/demandes', label: 'nav.requests', icon: 'list' },
@@ -29,7 +29,7 @@ const NAV: Record<Role, { to: string; label: Key; icon: string }[]> = {
   autorite: [
     { to: '/', label: 'nav.home', icon: 'home' }, { to: '/stats', label: 'nav.stats', icon: 'chart' }, { to: '/alertes', label: 'nav.alerts', icon: 'bell' },
     { to: '/veterinaires', label: 'nav.vets', icon: 'shield' }, { to: '/animaux', label: 'nav.animals', icon: 'cow' },
-    { to: '/campagnes', label: 'nav.campaigns', icon: 'shield' }, { to: '/audit', label: 'nav.audit', icon: 'list' },
+    { to: '/campagnes', label: 'nav.campaigns', icon: 'shield' }, { to: '/boucles', label: 'nav.tags', icon: 'scan' }, { to: '/audit', label: 'nav.audit', icon: 'list' },
   ],
 };
 

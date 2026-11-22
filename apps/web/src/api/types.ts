@@ -1,5 +1,5 @@
 export type Role = 'eleveur' | 'vet' | 'agent' | 'autorite' | 'particulier';
-export type Species = 'bovin' | 'ovin' | 'caprin' | 'porcin' | 'volaille' | 'lapin' | 'poisson';
+export type Species = 'bovin' | 'ovin' | 'caprin' | 'porcin' | 'equide' | 'chien' | 'chat' | 'volaille' | 'lapin' | 'poisson';
 export type Status = 'actif' | 'vendu' | 'abattu' | 'decede' | 'vole';
 
 export interface User {
@@ -28,8 +28,15 @@ export type ExitType = 'vente' | 'transfert' | 'abattage' | 'deces' | 'vol';
 export interface Page<T> { items: T[]; total: number; page: number; limit: number }
 export interface AnimalCard {
   id: string; code: string; species: Species; kind: 'individual' | 'lot'; name: string; status: Status; zone: string;
-  ownerName: string; stolen: boolean; access: Animal['access'] | null;
+  ownerName: string; stolen: boolean; hasRfid: boolean; access: Animal['access'] | null;
 }
+export interface TagItem {
+  rfid: string; batch: string; source: 'genere' | 'importe'; createdAt: string | null; status: 'libre' | 'attribuee';
+  animal: { id: string; code: string; name: string | null } | null; attachedAt: string | null; attachedBy: string | null;
+}
+export interface TagList { total: number; items: TagItem[] }
+export interface TagBatch { batch: string; source: string; createdAt: string | null; total: number; free: number }
+export interface TagSummary { total: number; free: number; attached: number; batches: TagBatch[] }
 export interface HealthEvent {
   id: string; animalId: string; type: 'vaccin' | 'soin' | 'controle'; label: string; doneOn: string; nextDueOn: string | null;
   withdrawalDays: number | null; withdrawalUntil: string | null; note: string | null;
@@ -75,7 +82,7 @@ export interface ZoneStats {
 export interface AgentOverview { zone: { id: string; name: string } | null; animals: number; heads: number; openCases: number; stolen: number; unhandledAlerts: number }
 export interface AccessItem { animal: { id: string; code: string; name: string; species: Species; kind: string; status: string; ownerName: string; zone: string }; source: string; expiresOn: string }
 
-export type OpType = 'animal.create' | 'animal.update' | 'health.create' | 'mortality.declare' | 'case.create' | 'case.update' | 'sale' | 'theft.declare';
+export type OpType = 'animal.create' | 'animal.update' | 'health.create' | 'mortality.declare' | 'case.create' | 'case.update' | 'sale' | 'theft.declare' | 'tag.attach';
 export interface SyncResult { clientId: string; status: 'ok' | 'error'; replayed: boolean; result?: Record<string, any>; error?: { code: string; message: string; status: number; details?: any } }
 
 export type HistoryCategory = 'compte' | 'animal' | 'sante' | 'mouvement' | 'acces' | 'marche' | 'alerte';

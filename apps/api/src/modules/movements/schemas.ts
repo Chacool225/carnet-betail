@@ -61,7 +61,7 @@ export type ListingBody = z.infer<typeof listingBody>;
 
 export const marketQuery = z.object({
   q: z.string().trim().max(80).optional(),
-  species: z.enum(['bovin', 'ovin', 'caprin', 'porcin', 'volaille', 'lapin', 'poisson']).optional(),
+  species: z.enum(['bovin', 'ovin', 'caprin', 'porcin', 'equide', 'chien', 'chat', 'volaille', 'lapin', 'poisson']).optional(),
   zoneId: z.string().uuid().optional(),
   minPrice: z.coerce.number().int().min(0).optional(),
   maxPrice: z.coerce.number().int().min(0).optional(),

@@ -190,7 +190,7 @@ function NewAnimalForm() {
   const { user } = useAuth();
   const toast = useToast();
   const zones = useQuery(() => cachedGet<{ items: Zone[] }>('/zones', 'public'), [], { cached: true });
-  const [f, setF] = useState({ species: 'bovin' as Species, kind: 'individual', name: '', breed: '', sex: '', bornOn: '', qty: '', avgWeightKg: '', rfid: '', zoneId: user!.zone?.id ?? '' });
+  const [f, setF] = useState({ species: 'bovin' as Species, kind: 'individual', name: '', breed: '', sex: '', bornOn: '', qty: '', avgWeightKg: '', zoneId: user!.zone?.id ?? '' });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const { busy, run } = useAction();
   const sp = SPECIES[f.species];
@@ -205,7 +205,6 @@ function NewAnimalForm() {
     if (f.bornOn) p.bornOn = f.bornOn;
     if (kind === 'lot') p.qty = Number(f.qty);
     if (f.avgWeightKg) p.avgWeightKg = Number(f.avgWeightKg);
-    if (kind === 'individual' && f.rfid.trim()) p.rfid = f.rfid.trim().replace(/\s+/g, '');
     if (f.zoneId) p.zoneId = f.zoneId;
     try {
       const r = await run(async () => {
@@ -245,7 +244,6 @@ function NewAnimalForm() {
         ) : (
           <>
             <Field label="Sexe" error={errors.sex}>{(id) => <select id={id} value={f.sex} onChange={set('sex')}><option value="">—</option><option value="F">Femelle</option><option value="M">Mâle</option></select>}</Field>
-            <Field label="Boucle RFID (facultatif)" hint="10 à 24 caractères, chiffres et lettres A à F." error={errors.rfid}>{(id) => <input id={id} value={f.rfid} onChange={set('rfid')} className="mono" autoCapitalize="characters" />}</Field>
           </>
         )}
         <Field label="Date de naissance (facultatif)" error={errors.bornOn}>{(id) => <input id={id} type="date" value={f.bornOn} max={new Date().toISOString().slice(0, 10)} onChange={set('bornOn')} />}</Field>

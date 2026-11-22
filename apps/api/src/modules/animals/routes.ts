@@ -3,13 +3,16 @@ import { authenticate, authOf, requireRole } from '../../plugins/auth.js';
 import { idempotent } from '../../plugins/idempotency.js';
 import * as svc from './service.js';
 import { importAnimals, importBody } from './import.js';
-import { createAnimalBody, idParam, listQuery, lookupQuery, photoBody, photoParams, updateAnimalBody } from './schemas.js';
+import { createAnimalBody, idParam, listQuery, lookupQuery, photoBody, photoParams, rfidCheckQuery, updateAnimalBody } from './schemas.js';
 
 export async function animalRoutes(app: FastifyInstance): Promise<void> {
   app.get('/animals', { preHandler: [authenticate] }, async (req) => svc.listAnimals(app.db, authOf(req), listQuery.parse(req.query)));
 
   // Déclarée avant /animals/:id : « lookup » n'est pas un identifiant.
   app.get('/animals/lookup', { preHandler: [authenticate] }, async (req) => svc.lookup(app.db, authOf(req), lookupQuery.parse(req.query)));
+
+  // Vérification en direct d'un numéro de boucle saisi à la main. Déclarée avant /animals/:id.
+  app.get('/animals/rfid-check', { preHandler: [authenticate] }, async (req) => svc.rfidAvailable(app.db, rfidCheckQuery.parse(req.query).rfid));
 
   app.get('/animals/:id', { preHandler: [authenticate] }, async (req) => svc.getAnimal(app.db, authOf(req), idParam.parse(req.params).id));
 

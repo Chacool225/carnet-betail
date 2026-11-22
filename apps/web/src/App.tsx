@@ -1,5 +1,6 @@
 import { ImportPage } from './pages/import';
 import { CampaignsPage } from './pages/campaigns';
+import { TagsPage } from './pages/tags';
 import { useEffect } from 'react';
 import { RouterProvider, match, navigate, useLoc } from './lib/router';
 import { AuthProvider, useAuth } from './ui/auth';
@@ -37,6 +38,7 @@ function Routes() {
   if (path === '/animaux') return <AnimalsPage />;
   if (path === '/animaux/nouveau') return <NewAnimalPage />;
   if (path === '/animaux/importer') return <ImportPage />;
+  if (path === '/boucles') return <TagsPage />;
   if (path === '/campagnes' || path.startsWith('/campagnes/')) return <CampaignsPage />;
   const a = match('/animaux/:id', path);
   if (a) return <AnimalPage id={a.id!} key={a.id} />;

@@ -17,7 +17,7 @@ export const tierOf = (r: Record<string, any>): Tier => ({
 });
 
 const UNITS: Record<string, [string, string]> = {
-  bovin: ['bovin', 'bovins'], ovin: ['ovin', 'ovins'], caprin: ['caprin', 'caprins'], porcin: ['porc', 'porcs'],
+  bovin: ['bovin', 'bovins'], ovin: ['ovin', 'ovins'], caprin: ['caprin', 'caprins'], porcin: ['porc', 'porcs'], equide: ['équidé', 'équidés'], chien: ['chien', 'chiens'], chat: ['chat', 'chats'],
   volaille: ['volaille', 'volailles'], lapin: ['lapin', 'lapins'], poisson: ['poisson', 'poissons'],
 };
 /** « 150 volailles », « 1 bovin ». */

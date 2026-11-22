@@ -225,6 +225,12 @@ export async function getAnimal(db: Db, auth: AuthContext, id: string) {
   return { ...toAnimal(row, photos.get(id) ?? []), access: level };
 }
 
+/** Le numéro de boucle est-il libre ? Ne révèle rien d'autre (ni propriétaire, ni fiche). */
+export async function rfidAvailable(db: Db, rfid: string) {
+  const rows = await db.query('SELECT 1 FROM animals WHERE rfid = $1 UNION ALL SELECT 1 FROM rfid_tags WHERE rfid = $1', [rfid]);
+  return { rfid, available: rows.length === 0 };
+}
+
 /**
  * Scan d'un QR (code) ou d'une boucle RFID. Tout utilisateur connecté obtient une carte publique minimale,
  * pour savoir à qui appartient l'animal. Le dossier complet reste soumis aux droits d'accès (RG1, lot 3).
@@ -251,6 +257,7 @@ export async function lookup(db: Db, auth: AuthContext, by: { code?: string; rfi
     zone: r.zone_name,
     ownerName: r.owner_name,
     stolen: r.status === 'vole',
+    hasRfid: !!r.rfid,
     access,
   };
 }
@@ -276,8 +283,17 @@ export async function createAnimal(db: Db, auth: AuthContext, b: CreateAnimalBod
 }
 
 /** Création d'une fiche dans une transaction déjà ouverte (utilisée aussi par l'import en lot). */
+/** Un numéro présent dans le stock de boucles ne s'attribue que par un agent de terrain (POST /tags/attach). */
+async function assertRfidNotReserved(q: Queryable, rfid: string | undefined): Promise<void> {
+  if (!rfid) return;
+  if ((await q.query('SELECT 1 FROM rfid_tags WHERE rfid = $1', [rfid])).length) {
+    throw conflict('rfid_reserved', "Cette boucle fait partie du stock : elle est associée à l'animal par un agent de terrain.");
+  }
+}
+
 export async function createAnimalIn(q: Queryable, auth: AuthContext, b: CreateAnimalBody, zoneId: string, auditAction: string, auditExtra: Record<string, unknown> = {}): Promise<AnimalDto> {
   await assertZone(q, zoneId);
+  await assertRfidNotReserved(q, b.rfid);
   const code = await nextCode(q, b.species);
   let id: string;
   try {
@@ -337,6 +353,7 @@ export async function updateAnimal(db: Db, auth: AuthContext, id: string, b: Upd
     if (b.avgWeightKg !== undefined) set('avg_weight_kg', b.avgWeightKg);
     if (b.zoneId !== undefined) set('zone_id', b.zoneId);
     const newRfid = b.rfid !== undefined && !row.rfid;
+    if (newRfid) await assertRfidNotReserved(q, b.rfid);
     if (newRfid) set('rfid', b.rfid);
     try {
       await q.query(`UPDATE animals SET ${sets.join(', ')}${sets.length ? ',' : ''} updated_at = now() WHERE id = $1`, params);
