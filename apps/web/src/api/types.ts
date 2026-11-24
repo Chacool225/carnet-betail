@@ -3,7 +3,7 @@ export type Species = 'bovin' | 'ovin' | 'caprin' | 'porcin' | 'equide' | 'chien
 export type Status = 'actif' | 'vendu' | 'abattu' | 'decede' | 'vole';
 
 export interface User {
-  id: string; role: Role; name: string; phone: string; email: string | null;
+  id: string; role: Role; name: string; code: string | null; phone: string; email: string | null;
   zone: { id: string; name: string } | null; photoUrl: string | null;
   vet: { orderNumber: string; clinic: string | null; verified: boolean } | null;
   prefs: { simple?: boolean; theme?: 'light' | 'dark' } & Record<string, unknown>;
@@ -33,10 +33,29 @@ export interface AnimalCard {
 export interface TagItem {
   rfid: string; batch: string; source: 'genere' | 'importe'; createdAt: string | null; status: 'libre' | 'attribuee';
   animal: { id: string; code: string; name: string | null } | null; attachedAt: string | null; attachedBy: string | null;
+  assignedTo: { id: string; name: string; code: string } | null; assignedAt: string | null;
 }
 export interface TagList { total: number; items: TagItem[] }
 export interface TagBatch { batch: string; source: string; createdAt: string | null; total: number; free: number }
-export interface TagSummary { total: number; free: number; attached: number; batches: TagBatch[] }
+export interface TagSummary { total: number; free: number; attached: number; unassigned: number; withAgents: number; batches: TagBatch[] }
+export interface MyTags {
+  code: string | null;
+  pending: Array<{ rfid: string; batch: string; assignedAt: string | null }>;
+  attached: Array<{ rfid: string; attachedAt: string | null; animal: { id: string; code: string; name: string | null } }>;
+  attachedTotal: number;
+}
+/** Une modification tracée : la valeur avant et la valeur après. */
+export interface Change { field: string; label: string; before: string | number | null; after: string | number | null }
+export interface Agent {
+  id: string; code: string; name: string; phone: string; email: string | null; zone: { id: string; name: string } | null;
+  organisation: string | null; title: string | null; notes: string | null; active: boolean; createdAt: string | null;
+  tagsPending: number; tagsAttached: number;
+}
+export interface AgentDetail {
+  agent: Agent;
+  pendingTags: Array<{ rfid: string; batch: string; assignedAt: string | null }>;
+  trace: Array<{ id: number; at: string; action: string; label: string; actor: string | null; changes: Change[] | null }>;
+}
 export interface HealthEvent {
   id: string; animalId: string; type: 'vaccin' | 'soin' | 'controle'; label: string; doneOn: string; nextDueOn: string | null;
   withdrawalDays: number | null; withdrawalUntil: string | null; note: string | null;
@@ -87,7 +106,7 @@ export interface SyncResult { clientId: string; status: 'ok' | 'error'; replayed
 
 export type HistoryCategory = 'compte' | 'animal' | 'sante' | 'mouvement' | 'acces' | 'marche' | 'alerte';
 export interface HistoryEntry {
-  id: number; at: string; action: string; category: HistoryCategory; label: string; byMe: boolean;
+  id: number; at: string; action: string; category: HistoryCategory; label: string; byMe: boolean; changes?: Change[] | null;
   actor: { id: string; name: string; role: string } | null; animal: { id: string; code: string; name: string } | null;
 }
 export interface Archive {

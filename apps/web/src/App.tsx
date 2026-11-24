@@ -1,7 +1,9 @@
 import { ImportPage } from './pages/import';
 import { CampaignsPage } from './pages/campaigns';
 import { TagsPage } from './pages/tags';
+import { AgentsPage } from './pages/agents';
 import { useEffect } from 'react';
+import { SimpleAlerts, SimpleHistory, SimpleMarket, SimpleNotifications, SimpleQueue, SimpleScan, useSimple } from './pages/simple-views';
 import { RouterProvider, match, navigate, useLoc } from './lib/router';
 import { AuthProvider, useAuth } from './ui/auth';
 import { ToastProvider, Spinner, Empty } from './ui/kit';
@@ -25,13 +27,14 @@ import type { Role } from './api/types';
 import { LangProvider } from './i18n';
 
 const AUTH_ROUTES = ['/connexion', '/inscription', '/mot-de-passe-oublie'];
-const ONLY: Record<string, Role[]> = { '/animaux/nouveau': ['eleveur'], '/marche': ['eleveur', 'particulier'], '/demandes': ['eleveur', 'particulier'], '/stats': ['autorite', 'agent'], '/veterinaires': ['autorite'], '/audit': ['autorite'], '/animaux/importer': ['eleveur'] };
+const ONLY: Record<string, Role[]> = { '/animaux/nouveau': ['eleveur'], '/marche': ['eleveur', 'particulier'], '/demandes': ['eleveur', 'particulier'], '/stats': ['autorite', 'agent'], '/veterinaires': ['autorite'], '/audit': ['autorite'], '/agents': ['autorite'], '/animaux/importer': ['eleveur'] };
 
 const allowedMarket = (r?: Role) => r === 'eleveur' || r === 'particulier';
 
 function Routes() {
   const { path } = useLoc();
   const { user } = useAuth();
+  const simple = useSimple();
   const allowed = ONLY[path];
   if (allowed && user && !allowed.includes(user.role)) return <Empty icon="lock" title="Page non disponible pour votre profil" />;
   if (path === '/') return <Home />;
@@ -39,25 +42,26 @@ function Routes() {
   if (path === '/animaux/nouveau') return <NewAnimalPage />;
   if (path === '/animaux/importer') return <ImportPage />;
   if (path === '/boucles') return <TagsPage />;
+  if (path === '/agents') return <AgentsPage />;
   if (path === '/campagnes' || path.startsWith('/campagnes/')) return <CampaignsPage />;
   const a = match('/animaux/:id', path);
   if (a) return <AnimalPage id={a.id!} key={a.id} />;
-  if (path === '/historique') return <HistoryPage />;
+  if (path === '/historique') return simple ? <SimpleHistory /> : <HistoryPage />;
   const ar = match('/archives/:id', path);
   if (ar) return <ArchivePage id={ar.id!} key={ar.id} />;
-  if (path === '/scan') return <ScanPage />;
-  if (path === '/marche') return <MarketPage />;
+  if (path === '/scan') return simple ? <SimpleScan /> : <ScanPage />;
+  if (path === '/marche') return simple ? <SimpleMarket /> : <MarketPage />;
   const mk = match('/marche/:id', path);
   if (mk) return allowedMarket(user?.role) ? <MarketDetailPage id={mk.id!} key={mk.id} /> : <Empty icon="lock" title="Page non disponible pour votre profil" />;
   if (path === '/demandes') return <RequestsPage />;
-  if (path === '/notifications') return <NotificationsPage />;
+  if (path === '/notifications') return simple ? <SimpleNotifications /> : <NotificationsPage />;
   const pc = match('/imprimer/carnet/:id', path);
   if (pc) return <CarnetPrint id={pc.id!} key={pc.id} />;
   const pv = match('/imprimer/certificat/:id', path);
   if (pv) return <CertificatPrint id={pv.id!} key={pv.id} />;
-  if (path === '/alertes') return <AlertsPage />;
+  if (path === '/alertes') return simple ? <SimpleAlerts /> : <AlertsPage />;
   if (path === '/profil') return <ProfilePage />;
-  if (path === '/envoi') return <QueuePage />;
+  if (path === '/envoi') return simple ? <SimpleQueue /> : <QueuePage />;
   if (path === '/stats') return <StatsPage />;
   if (path === '/audit') return <AuditPage />;
   if (path === '/veterinaires') return <VetsPage />;

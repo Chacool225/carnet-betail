@@ -50,11 +50,40 @@ describe('accès vétérinaire (RG1)', () => {
     expect((await ctx.db.query('SELECT count(*)::int AS n FROM access_grants WHERE animal_id = $1 AND vet_id = $2', [a.json().animalId, vetId]))[0]!.n).toBe(1);
     expect((await call('GET', `/animals/${a.json().animalId}`, vet)).json().access).toBe('vet');
   });
-  it('scan par boucle RFID ; code inconnu → 404', async () => {
-    expect((await call('POST', '/access/scan', vet, { rfid: '0a1b2c3d4e5f' })).statusCode).toBe(200);
-    expect((await call('POST', '/access/scan', vet, { code: 'CI-BOV-99999' })).json().code).toBe('animal_not_found');
-    expect((await call('POST', '/access/scan', vet, {})).statusCode).toBe(422);
-  });
+ it('scan par boucle RFID ; code inconnu → 404', async () => {
+  expect(
+    (
+      await call(
+        'POST',
+        '/access/scan',
+        vet,
+        { rfid: '384000000000431' }
+      )
+    ).statusCode
+  ).toBe(200);
+
+  expect(
+    (
+      await call(
+        'POST',
+        '/access/scan',
+        vet,
+        { code: 'CI-BOV-99999' }
+      )
+    ).json().code
+  ).toBe('animal_not_found');
+
+  expect(
+    (
+      await call(
+        'POST',
+        '/access/scan',
+        vet,
+        {}
+      )
+    ).statusCode
+  ).toBe(422);
+});
   it('GET /access liste les accès en cours du vétérinaire', async () => {
     const r = (await call('GET', '/access', vet)).json();
     expect(r.items.map((i: any) => i.animal.code)).toEqual(expect.arrayContaining(['CI-BOV-00431', 'CI-BOV-00432']));

@@ -1,4 +1,5 @@
 // Compile l'application avec esbuild : dist/app.js, dist/app.css, index.html, manifest, service worker.
+import { syncLangues } from './langues.mjs';
 import { build, context } from 'esbuild';
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -25,6 +26,7 @@ export const options = (extra = {}) => ({
 });
 
 export function prepare() {
+  syncLangues({ quiet: true }); // langues déclarées dans ajoutelangue/langues.txt
   rmSync(dist, { recursive: true, force: true });
   mkdirSync(dist, { recursive: true });
   cpSync(join(root, 'public'), dist, { recursive: true });

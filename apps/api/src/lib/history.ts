@@ -1,10 +1,11 @@
+import { changedLabels } from './changes.js';
 /** Journal du compte : catégories et phrases lisibles à partir des lignes du journal d'audit. */
 export const CATEGORIES = ['compte', 'animal', 'sante', 'mouvement', 'acces', 'marche', 'alerte'] as const;
 export type Category = (typeof CATEGORIES)[number];
 
 /** Motifs LIKE des actions de chaque catégorie. */
 export const CATEGORY_PATTERNS: Record<Category, string[]> = {
-  compte: ['auth.%', 'vet.%'],
+  compte: ['auth.%', 'vet.%', 'profile.%', 'agent.%', 'tag.assigned', 'tag.released'],
   animal: ['animal.created', 'animal.imported', 'animal.updated', 'animal.photo_%'],
   sante: ['health.%', 'animal.mortality', 'case.%', 'campaign.%'],
   mouvement: ['animal.sold', 'animal.slaughtered', 'animal.transferred', 'animal.theft_declared', 'animal.recovered'],
@@ -47,7 +48,13 @@ export function describeAction(action: string, d: Record<string, any> | null, ct
     case 'tags.imported': return `Boucles importées : ${x.added ?? ''} (${x.batch ?? ''})`.trim();
     case 'campaign.created': return `Campagne lancée : ${x.title ?? ''}`.trim();
     case 'campaign.closed': return `Campagne clôturée : ${x.title ?? ''}`.trim();
-    case 'animal.updated': return 'Fiche modifiée';
+    case 'animal.updated': { const l = changedLabels(x.changes); return l ? `Fiche modifiée (${l})` : 'Fiche modifiée'; }
+    case 'profile.updated': { const l = changedLabels(x.changes); return l ? `Informations du compte modifiées (${l})` : 'Informations du compte modifiées'; }
+    case 'agent.created': return `Agent créé : ${x.name ?? ''} (${x.code ?? ''})`.replace(' ()', '');
+    case 'agent.updated': { const l = changedLabels(x.changes); return `Informations de l'agent ${x.name ?? ''} (${x.code ?? ''}) modifiées${l ? ` : ${l}` : ''}`.replace(' ()', ''); }
+    case 'agent.password_reset': return `Mot de passe provisoire donné à l'agent ${x.name ?? ''} (${x.code ?? ''})`.replace(' ()', '');
+    case 'tag.assigned': return `${x.count ?? ''} boucle(s) attribuée(s) à l'agent ${x.agentName ?? ''} (${x.agentCode ?? ''})`.replace(' ()', '');
+    case 'tag.released': return `${x.count ?? ''} boucle(s) retirée(s) à l'agent ${x.agentName ?? ''} (${x.agentCode ?? ''})`.replace(' ()', '');
     case 'animal.photo_added': return 'Photo ajoutée';
     case 'animal.photo_removed': return 'Photo retirée';
     case 'health.recorded': return `${EVENT_TYPE[x.type] ?? 'Acte'} enregistré${ctx.eventLabel ? ` : ${ctx.eventLabel}` : ''}`;

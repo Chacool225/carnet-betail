@@ -7,7 +7,9 @@ import { extname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 
 const ZONES = [{ id: '00000000-0000-4000-8000-000000000001', name: 'Korhogo', lat: null, lng: null }, { id: '00000000-0000-4000-8000-000000000002', name: 'Bouaké', lat: null, lng: null }];
-const mkUser = (o) => ({ id: randomUUID(), email: null, photoUrl: null, vet: null, prefs: {}, createdAt: new Date().toISOString(), zone: { id: ZONES[0].id, name: ZONES[0].name }, ...o });
+const CODE_ALPHA = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const mkCode = (p) => `${p}-${Array.from({ length: 6 }, () => CODE_ALPHA[Math.floor(Math.random() * CODE_ALPHA.length)]).join('')}`;
+const mkUser = (o) => ({ id: randomUUID(), code: o.role === 'agent' ? mkCode('AG') : o.role === 'eleveur' ? mkCode('EL') : null, active: true, organisation: null, title: null, notes: null, email: null, photoUrl: null, vet: null, prefs: {}, createdAt: new Date().toISOString(), zone: { id: ZONES[0].id, name: ZONES[0].name }, ...o });
 export function createMock({ staticDir } = {}) {
   const users = [
     { ...mkUser({ role: 'eleveur', name: 'Awa Koné', phone: '0712345678' }), password: 'Demo1234!' },
@@ -17,7 +19,8 @@ export function createMock({ staticDir } = {}) {
     { ...mkUser({ role: 'agent', name: 'Agent Soro', phone: '0103040506' }), password: 'Demo1234!' },
   ];
   const animals = []; const events = []; const cases = []; const flows = []; const seen = new Map(); const tokens = new Map();
-  const tags = Array.from({ length: 6 }, (_, i) => ({ rfid: `99900000000010${i + 1}`, batch: 'DEMO-STOCK', source: 'genere', createdAt: new Date().toISOString(), animalId: null }));
+  const tags = Array.from({ length: 6 }, (_, i) => ({ rfid: `99900000000010${i + 1}`, batch: 'DEMO-STOCK', source: 'genere', createdAt: new Date().toISOString(), animalId: null, assignedTo: null }));
+  const agentTrace = [];
   const campaigns = []; const stats = { campaignBodies: [], syncCalls: 0, createdAnimals: 0, queries: [] };
   // Un animal vendu : il n'est plus dans le cheptel de l'éleveur mais son dossier archivé reste lisible.
   const FORMER_ID = '00000000-0000-4000-8000-0000000000aa';
@@ -52,6 +55,7 @@ export function createMock({ staticDir } = {}) {
       const t = tags.find((x) => x.rfid === rfid);
       if (!t) return fail(404, 'tag_unknown', "Cette boucle n'est pas dans le stock. Demandez à l'autorité de l'ajouter.");
       if (t.animalId) return fail(409, 'tag_used', 'Cette boucle est déjà associée à un autre animal.');
+      if (t.assignedTo && t.assignedTo !== u.id) return fail(403, 'tag_other_agent', 'Cette boucle est attribuée à un autre agent.');
       t.animalId = a.id; a.rfid = rfid; stats.attached = (stats.attached ?? 0) + 1;
       return { status: 200, body: { id: a.id, code: a.code, rfid } };
     },
@@ -87,7 +91,7 @@ export function createMock({ staticDir } = {}) {
       if (body.buyerProfile) { (stats.profiles ??= new Map()).set(nu.id, { profession: null, orgKind: null, orgName: null, contactName: null, contactPhone: null, locality: null, ...body.buyerProfile }); stats.registeredProfile = body.buyerProfile; }
       return json(res, 201, session(nu));
     }
-    if (path === '/auth/login') { const x = users.find((y) => y.phone === String(body.identifier).replace(/\s/g, '') && y.password === body.password); return x ? json(res, 200, session(x)) : json(res, 401, { code: 'invalid_credentials', message: 'Identifiants incorrects.' }); }
+    if (path === '/auth/login') { const x = users.find((y) => y.phone === String(body.identifier).replace(/\s/g, '') && y.password === body.password); if (x && x.active === false) return json(res, 401, { code: 'account_disabled', message: 'Ce compte est désactivé. Contactez l\'autorité.' }); return x ? json(res, 200, session(x)) : json(res, 401, { code: 'invalid_credentials', message: 'Identifiants incorrects.' }); }
     if (path === '/auth/refresh') { const x = tokens.get(body.refreshToken); return x ? json(res, 200, session(x)) : json(res, 401, { code: 'invalid_token', message: 'Session expirée.' }); }
     if (path === '/auth/logout') return json(res, 204, {});
     if (!u) return json(res, 401, { code: 'unauthorized', message: 'Connexion requise.' });
@@ -100,8 +104,43 @@ export function createMock({ staticDir } = {}) {
     const cm = /^\/campaigns\/([^/]+)(\/close)?$/.exec(path);
     if (cm) { const c = campaigns.find((x) => x.id === cm[1]); if (!c) return json(res, 404, { code: 'not_found', message: 'Introuvable.' }); if (cm[2]) { c.status = 'close'; c.inProgress = false; return json(res, 200, c); } return json(res, 200, { ...c, byZone: [{ zone: 'Korhogo', eligible: 6, done: 4, rate: 66.7 }, { zone: 'Bouaké', eligible: 4, done: 0, rate: 0 }], mine: u.role === 'eleveur' ? { eligible: 2, done: 1, pending: [{ id: 'x1', code: 'CI-BOV-00001', name: 'Rosalie', qty: null }] } : null }); }
     if (path === '/animals/lookup') { const a = animals.find((x) => x.code === q.get('code')); if (!a) return json(res, 404, { code: 'animal_not_found', message: 'Aucun animal ne correspond à ce code.' }); return json(res, 200, { id: a.id, code: a.code, species: a.species, kind: a.kind, name: a.name, status: a.status ?? 'actif', zone: 'Korhogo', ownerName: owner.name, stolen: false, hasRfid: !!a.rfid, access: 'agent' }); }
-    if (path === '/tags/summary') return json(res, 200, { total: tags.length, free: tags.filter((t) => !t.animalId).length, attached: tags.filter((t) => t.animalId).length, batches: [{ batch: 'DEMO-STOCK', source: 'genere', createdAt: new Date().toISOString(), total: tags.length, free: tags.filter((t) => !t.animalId).length }] });
-    if (path === '/tags' && req.method === 'GET') { const l = tags.filter((t) => !q.get('status') || (q.get('status') === 'libre') === !t.animalId); return json(res, 200, { total: l.length, items: l.map((t) => ({ rfid: t.rfid, batch: t.batch, source: t.source, createdAt: t.createdAt, status: t.animalId ? 'attribuee' : 'libre', animal: t.animalId ? { id: t.animalId, code: animals.find((a) => a.id === t.animalId)?.code ?? '', name: null } : null, attachedAt: null, attachedBy: null })) }); }
+    if (path === '/tags/summary') return json(res, 200, { total: tags.length, free: tags.filter((t) => !t.animalId).length, attached: tags.filter((t) => t.animalId).length, unassigned: tags.filter((t) => !t.animalId && !t.assignedTo).length, withAgents: tags.filter((t) => !t.animalId && t.assignedTo).length, batches: [{ batch: 'DEMO-STOCK', source: 'genere', createdAt: new Date().toISOString(), total: tags.length, free: tags.filter((t) => !t.animalId).length }] });
+    if (path === '/tags' && req.method === 'GET') { const l = tags.filter((t) => !q.get('status') || (q.get('status') === 'libre') === !t.animalId); return json(res, 200, { total: l.length, items: l.map((t) => ({ rfid: t.rfid, batch: t.batch, source: t.source, createdAt: t.createdAt, status: t.animalId ? 'attribuee' : 'libre', animal: t.animalId ? { id: t.animalId, code: animals.find((a) => a.id === t.animalId)?.code ?? '', name: null } : null, attachedAt: null, attachedBy: null, assignedTo: t.assignedTo ? { id: t.assignedTo, name: users.find((x) => x.id === t.assignedTo)?.name ?? '', code: users.find((x) => x.id === t.assignedTo)?.code ?? '' } : null, assignedAt: null })) }); }
+    const agentDto = (x) => ({ id: x.id, code: x.code, name: x.name, phone: x.phone, email: x.email, zone: x.zone, organisation: x.organisation, title: x.title, notes: x.notes, active: x.active, createdAt: x.createdAt, tagsPending: tags.filter((t) => t.assignedTo === x.id && !t.animalId).length, tagsAttached: tags.filter((t) => t.assignedTo === x.id && t.animalId).length });
+    const traceOf = (x) => agentTrace.filter((t) => t.targetId === x.id).map(({ targetId, ...r }) => r).reverse();
+    const addTrace = (x, action, label, changes, by) => { const e = { id: agentTrace.length + 1, at: new Date().toISOString(), action, label, actor: by.name, changes: changes ?? null, targetId: x.id }; agentTrace.push(e); history.push({ id: 9000 + agentTrace.length, at: e.at, action, category: 'compte', label, byMe: false, changes: e.changes, actor: { id: by.id, name: by.name, role: by.role }, animal: null }); };
+    if (path === '/tags/mine' && u?.role === 'agent') return json(res, 200, { code: u.code, pending: tags.filter((t) => t.assignedTo === u.id && !t.animalId).map((t) => ({ rfid: t.rfid, batch: t.batch, assignedAt: new Date().toISOString() })), attached: tags.filter((t) => t.assignedTo === u.id && t.animalId).map((t) => { const a = animals.find((x) => x.id === t.animalId); return { rfid: t.rfid, attachedAt: new Date().toISOString(), animal: { id: a.id, code: a.code, name: a.name } }; }), attachedTotal: tags.filter((t) => t.assignedTo === u.id && t.animalId).length });
+    if (path === '/tags/assign' && req.method === 'POST') {
+      const ag = users.find((x) => x.id === body.agentId && x.role === 'agent'); if (!ag) return json(res, 404, { code: 'agent_not_found', message: 'Agent introuvable.' });
+      if (!ag.active) return json(res, 422, { code: 'agent_inactive', message: 'Cet agent est désactivé.' });
+      const free = tags.filter((t) => !t.animalId && !t.assignedTo && (!body.batch || t.batch === body.batch));
+      if (free.length < body.count) return json(res, 422, { code: 'not_enough_tags', message: `Il ne reste que ${free.length} boucle(s) libre(s).` });
+      free.slice(0, body.count).forEach((t) => { t.assignedTo = ag.id; }); stats.assigned = body;
+      addTrace(ag, 'tag.assigned', `${body.count} boucle(s) attribuée(s) à l'agent ${ag.name} (${ag.code})`, null, u); return json(res, 200, { agentId: ag.id, count: body.count });
+    }
+    if (path === '/tags/release' && req.method === 'POST') { const ag = users.find((x) => x.id === body.agentId); const l = tags.filter((t) => t.assignedTo === ag?.id && !t.animalId); l.forEach((t) => { t.assignedTo = null; }); if (l.length) addTrace(ag, 'tag.released', `${l.length} boucle(s) retirée(s) à l'agent ${ag.name} (${ag.code})`, null, u); return json(res, 200, { agentId: ag?.id, count: l.length }); }
+    if (path === '/agents' && req.method === 'GET') { const f = (q.get('q') ?? '').toLowerCase(); return json(res, 200, { items: users.filter((x) => x.role === 'agent' && (!f || `${x.name} ${x.code} ${x.phone}`.toLowerCase().includes(f))).map(agentDto) }); }
+    if (path === '/agents' && req.method === 'POST') {
+      if (users.some((y) => y.phone === String(body.phone).replace(/\s/g, ''))) return json(res, 409, { code: 'phone_taken', message: 'Ce numéro de téléphone a déjà un compte.' });
+      const z = ZONES.find((x) => x.id === body.zoneId); if (!z) return json(res, 422, { code: 'validation_error', message: 'Zone inconnue.' });
+      const pw = body.password ?? 'Prov0Tmp12'; const nu = { ...mkUser({ role: 'agent', name: body.name, phone: String(body.phone).replace(/\s/g, ''), zone: { id: z.id, name: z.name } }), password: pw, organisation: body.organisation ?? null, title: body.title ?? null, notes: body.notes ?? null };
+      users.push(nu); stats.agentCreated = body; addTrace(nu, 'agent.created', `Agent créé : ${nu.name} (${nu.code})`, null, u);
+      return json(res, 201, { agent: agentDto(nu), tempPassword: body.password ? null : pw });
+    }
+    let ma;
+    if ((ma = /^\/agents\/([^/]+)(\/reset-password)?$/.exec(path))) {
+      const x = users.find((y) => y.id === ma[1] && y.role === 'agent'); if (!x) return json(res, 404, { code: 'agent_not_found', message: 'Agent introuvable.' });
+      if (ma[2]) { x.password = 'Prov0Neuf9'; addTrace(x, 'agent.password_reset', `Mot de passe provisoire donné à l'agent ${x.name} (${x.code})`, null, u); return json(res, 200, { tempPassword: 'Prov0Neuf9' }); }
+      if (req.method === 'PATCH') {
+        const ch = []; const L = { name: 'Nom', phone: 'Téléphone', email: 'E-mail', organisation: 'Organisation', title: 'Fonction', notes: 'Notes' };
+        for (const k of Object.keys(L)) if (body[k] !== undefined && (body[k] ?? null) !== (x[k] ?? null)) { ch.push({ field: k, label: L[k], before: x[k] ?? null, after: body[k] ?? null }); x[k] = body[k]; }
+        if (body.zoneId) { const z = ZONES.find((s) => s.id === body.zoneId); if (z && z.id !== x.zone?.id) { ch.push({ field: 'zone', label: 'Zone', before: x.zone?.name ?? null, after: z.name }); x.zone = { id: z.id, name: z.name }; } }
+        if (body.active !== undefined && body.active !== x.active) { ch.push({ field: 'status', label: 'Compte', before: x.active ? 'actif' : 'désactivé', after: body.active ? 'actif' : 'désactivé' }); x.active = body.active; }
+        if (ch.length) addTrace(x, 'agent.updated', `Informations de l'agent ${x.name} (${x.code}) modifiées : ${ch.map((c) => c.label).join(', ')}`, ch, u);
+        return json(res, 200, { agent: agentDto(x), changed: ch.length > 0 });
+      }
+      return json(res, 200, { agent: agentDto(x), pendingTags: tags.filter((t) => t.assignedTo === x.id && !t.animalId).map((t) => ({ rfid: t.rfid, batch: t.batch, assignedAt: new Date().toISOString() })), trace: traceOf(x) });
+    }
     if (path === '/tags/generate') { stats.generated = body; for (let i = 0; i < body.count; i++) tags.push({ rfid: `999${String(tags.length + 1000).padStart(12, '0')}`, batch: body.batch ?? 'GEN', source: 'genere', createdAt: new Date().toISOString(), animalId: null }); return json(res, 201, { batch: body.batch ?? 'GEN', count: body.count }); }
     if (path === '/tags/import') { stats.imported = body; const bad = []; body.rfids.forEach((r, i) => { const v = String(r).replace(/\s/g, ''); if (v && !/^\d{15}$/.test(v)) bad.push({ line: i + 1, message: `« ${r} » n'est pas un numéro de boucle valide (15 chiffres).` }); }); if (bad.length) return json(res, 422, { code: 'import_invalid', message: `${bad.length} ligne(s) à corriger, aucune boucle importée.`, details: bad }); let added = 0; for (const r of body.rfids) { const v = String(r).replace(/\s/g, ''); if (v && !tags.some((t) => t.rfid === v)) { tags.push({ rfid: v, batch: 'IMP', source: 'importe', createdAt: new Date().toISOString(), animalId: null }); added++; } } return json(res, 201, { batch: 'IMP', added, skipped: 0 }); }
     if (path === '/animals/rfid-check') { const r = url.searchParams.get('rfid'); return json(res, 200, { rfid: r, available: !animals.some((a) => a.rfid === r) && r !== '384000000000431' }); }

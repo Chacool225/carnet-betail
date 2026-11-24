@@ -1,14 +1,13 @@
 // Suivi des enregistrements vocaux.
-//   node scripts/audio-check.mjs        -> pour dioula (dyu) et baoulé (bci), liste les phrases déjà enregistrées et celles qui manquent
+//   node scripts/audio-check.mjs        -> pour chaque langue de ajoutelangue/langues.txt, liste les phrases déjà enregistrées et celles qui manquent
 //   node scripts/audio-check.mjs --csv  -> écrit aussi src/i18n/audio-a-enregistrer.csv (clé ; phrase française ; nom du fichier) à donner au locuteur
 // Les fichiers vont dans public/audio/<langue>/<clé>.mp3 (voir MODE-SIMPLE.md).
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+import { join } from 'node:path';
+import { readLangues, root } from './langues.mjs';
 const fr = JSON.parse(readFileSync(join(root, 'src/i18n/fr.json'), 'utf8'));
 const keys = Object.keys(fr).filter((k) => k.startsWith('say.') || k.startsWith('sym.') || k.startsWith('toast.'));
-for (const lang of ['dyu', 'bci']) {
+for (const { code: lang } of readLangues().langs) {
   const have = keys.filter((k) => existsSync(join(root, 'public/audio', lang, `${k}.mp3`)));
   const miss = keys.filter((k) => !have.includes(k));
   console.log(`\n${lang} : ${have.length}/${keys.length} phrases enregistrées`);

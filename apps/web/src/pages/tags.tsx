@@ -1,12 +1,12 @@
 import { useState, type FormEvent } from 'react';
-import { ApiError, NetworkError, api, downloadCsv, qs } from '../api/client';
+import { ApiError, NetworkError, api, cachedGet, downloadCsv, qs } from '../api/client';
 import { submitOp } from '../api/offline';
-import type { AnimalCard, TagList, TagSummary } from '../api/types';
+import type { AnimalCard, MyTags, TagList, TagSummary } from '../api/types';
 import { SPECIES, date, errorText, num } from '../lib/format';
 import { isRfid, normalizeRfid, rfidError } from '../lib/rfid';
 import { Link } from '../lib/router';
 import { useAuth } from '../ui/auth';
-import { Badge, Card, Empty, ErrorBox, Field, Icon, PageHead, Spinner, Stat, useAction, useDebounced, useQuery } from '../ui/kit';
+import { Badge, Card, Empty, ErrorBox, Field, Icon, PageHead, Spinner, Stat, useAction, useDebounced, useQuery, type Query } from '../ui/kit';
 import { CameraScanner, parseCode } from './scan';
 
 /** Écran « Boucles » : l'autorité gère le stock, l'agent de terrain associe une boucle à un animal. */
@@ -35,7 +35,8 @@ function Stock() {
       {sum.data && (
         <div className="stats">
           <Stat label="Boucles en stock" value={num(sum.data.total)} />
-          <Stat label="En attente d'attribution" value={num(sum.data.free)} tone={sum.data.free ? 'amber' : undefined} />
+          <Stat label="Libres, à confier à un agent" value={num(sum.data.unassigned)} tone={sum.data.unassigned ? 'amber' : undefined} />
+          <Stat label="Chez les agents, à poser" value={num(sum.data.withAgents)} />
           <Stat label="Associées à un animal" value={num(sum.data.attached)} tone="green" />
         </div>
       )}
@@ -62,7 +63,7 @@ function Stock() {
         <div className="filters">
           <input aria-label="Rechercher" placeholder="Numéro, code ou nom de l'animal" value={text} onChange={(e) => setText(e.target.value)} />
           <select aria-label="Statut" value={status} onChange={(e) => setStatus(e.target.value)}>
-            <option value="">Toutes</option><option value="libre">En attente</option><option value="attribuee">Associées</option>
+            <option value="">Toutes</option><option value="libre">Non posées</option><option value="attribuee">Associées</option>
           </select>
         </div>
         {list.loading && !list.data ? <Spinner /> : list.error ? <ErrorBox error={list.error} retry={list.reload} /> : !list.data?.items.length ? <Empty title="Aucune boucle" /> : (
@@ -70,10 +71,10 @@ function Stock() {
             <ul className="rows">
               {list.data.items.map((t) => (
                 <li key={t.rfid} className="row">
-                  <div><b className="mono">{t.rfid}</b> <span className="mute">· {t.batch}</span></div>
+                  <div><b className="mono">{t.rfid}</b> <span className="mute">· {t.batch}{t.assignedTo ? ` · agent ${t.assignedTo.name} (${t.assignedTo.code})` : ''}</span></div>
                   <div>
                     {t.animal ? <Link to={`/animaux/${t.animal.id}`}>{t.animal.code}{t.animal.name ? ` · ${t.animal.name}` : ''}</Link> : null}{' '}
-                    <Badge tone={t.status === 'libre' ? 'amber' : 'green'}>{t.status === 'libre' ? 'En attente' : 'Associée'}</Badge>
+                    <Badge tone={t.status === 'attribuee' ? 'green' : t.assignedTo ? 'blue' : 'amber'}>{t.status === 'attribuee' ? 'Associée' : t.assignedTo ? 'Chez un agent' : 'Libre'}</Badge>
                   </div>
                 </li>
               ))}
@@ -151,7 +152,39 @@ function ImportTags({ onDone }: { onDone: () => void }) {
 // ---------------------------------------------------------------- agent : associer une boucle à un animal
 type Found = { id?: string; code: string; name?: string; species?: AnimalCard['species']; kind?: 'individual' | 'lot'; ownerName?: string; hasRfid?: boolean; status?: string; access?: AnimalCard['access']; offline?: boolean };
 
+function MyTagsCard({ mine, picked, onPick }: { mine: Query<MyTags>; picked: string; onPick: (rfid: string) => void }) {
+  const d = mine.data;
+  return (
+    <Card title="Mes boucles à poser" actions={d ? <Badge tone={d.pending.length ? 'amber' : 'green'}>{d.pending.length}</Badge> : undefined}>
+      {mine.loading && !d ? <Spinner /> : mine.error && !d ? <ErrorBox error={mine.error} retry={mine.reload} /> : !d ? null : (
+        <>
+          {d.code && <p className="mute">Votre code d'agent : <b className="mono">{d.code}</b></p>}
+          {!d.pending.length ? <p className="mute">Aucune boucle en attente. L'autorité vous en confie depuis son écran « Agents ».</p> : (
+            <>
+              <p className="mute">Touchez une boucle, puis scannez ou saisissez le code de l'animal.</p>
+              <div className="chips">
+                {d.pending.slice(0, 60).map((p) => (
+                  <button key={p.rfid} type="button" className={`chip mono${picked === p.rfid ? ' on' : ''}`} aria-pressed={picked === p.rfid} onClick={() => onPick(p.rfid)}>{p.rfid}</button>
+                ))}
+              </div>
+              {d.pending.length > 60 && <p className="mute">{d.pending.length - 60} autre(s) : posez celles-ci d'abord.</p>}
+            </>
+          )}
+          {d.attached.length > 0 && (
+            <details>
+              <summary>Déjà posées ({num(d.attachedTotal)})</summary>
+              <ul className="rows">{d.attached.map((p) => <li key={p.rfid} className="row"><span className="mono">{p.rfid}</span><Link to={`/animaux/${p.animal.id}`}>{p.animal.code}{p.animal.name ? ` · ${p.animal.name}` : ''}</Link></li>)}</ul>
+            </details>
+          )}
+        </>
+      )}
+    </Card>
+  );
+}
+
 function Attach() {
+  const { user } = useAuth();
+  const mine = useQuery(() => cachedGet<MyTags>('/tags/mine', user!.id), [], { cached: true });
   const [found, setFound] = useState<Found | null>(null);
   const [text, setText] = useState('');
   const [tag, setTag] = useState('');
@@ -159,7 +192,8 @@ function Attach() {
   const [info, setInfo] = useState('');
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ rfid: string; queued: boolean } | null>(null);
-  const reset = () => { setFound(null); setText(''); setTag(''); setErr(null); setInfo(''); setDone(null); };
+  const reset = () => { setFound(null); setText(''); setTag(''); setErr(null); setInfo(''); setDone(null); mine.reload(); };
+  const pick = (rfid: string) => { setTag(tag === rfid ? '' : rfid); setFound(null); setErr(null); setInfo(''); };
 
   const search = async (raw: string) => {
     setErr(null); setInfo('');
@@ -195,6 +229,7 @@ function Attach() {
   return (
     <>
       <PageHead title="Associer une boucle" sub="Scannez le QR de l'animal (ou saisissez son code), puis saisissez le numéro de la boucle. Une boucle posée ne se retire jamais." />
+      {!done && <MyTagsCard mine={mine} picked={normalizeRfid(tag)} onPick={pick} />}
       {done ? (
         <Card>
           <div className={done.queued ? 'banner info' : 'banner ok'} role="status">
@@ -203,7 +238,7 @@ function Attach() {
           <button type="button" className="btn pri" onClick={reset}>Animal suivant</button>
         </Card>
       ) : !found ? (
-        <Card title="1. L'animal">
+        <Card title={isRfid(normalizeRfid(tag)) ? `1. L'animal pour la boucle ${normalizeRfid(tag)}` : "1. L'animal"}>
           <CameraScanner onCode={(v) => { setText(v); void search(v); }} />
           <form className="form" onSubmit={(e) => { e.preventDefault(); void search(text); }}>
             <Field label="Code de l'animal" error={info || undefined}>{(id) => <input id={id} className="mono" autoCapitalize="characters" autoComplete="off" value={text} onChange={(e) => setText(e.target.value)} placeholder="CI-BOV-00431" />}</Field>

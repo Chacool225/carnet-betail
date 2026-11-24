@@ -25,7 +25,7 @@ describe('import de tableur', () => {
 
   it('une erreur : rien n’est créé, la ligne est indiquée', async () => {
     const before = (await call('GET', '/animals?limit=1', awa)).json().total;
-    const r = await call('POST', '/animals/import', awa, { rows: [{ espece: 'bovin', nom: 'Bon' }, { espece: 'chat', nom: 'Mauvais' }] });
+    const r = await call('POST', '/animals/import', awa, { rows: [{ espece: 'bovin', nom: 'Bon' }, { espece: 'dragon', nom: 'Mauvais' }] });
     expect(r.statusCode).toBe(200);
     expect(r.json().created).toBe(0);
     expect(r.json().errors[0]).toMatchObject({ line: 3 });

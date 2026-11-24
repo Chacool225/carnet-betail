@@ -1,3 +1,5 @@
+import { ChangeList } from '../ui/changes';
+import type { Change } from '../api/types';
 import { api, qs } from '../api/client';
 import type { AuditEntry, HistoryCategory, Page } from '../api/types';
 import { Badge, Card, Empty, ErrorBox, PageHead, Pager, Spinner, useQuery } from '../ui/kit';
@@ -38,7 +40,7 @@ export function AuditPage() {
                 <tr key={e.id}>
                   <td>{dateTime(e.at)}</td>
                   <td>{e.actor ? <>{e.actor.name} <span className="mute">({ROLE_LABEL[e.actor.role as keyof typeof ROLE_LABEL] ?? e.actor.role})</span></> : 'Système'}</td>
-                  <td>{e.label} <Badge tone={TONE[e.category]}>{HISTORY_CATEGORY[e.category]}</Badge></td>
+                  <td>{e.label} <Badge tone={TONE[e.category]}>{HISTORY_CATEGORY[e.category]}</Badge><ChangeList changes={e.detail?.changes as Change[] | undefined} /></td>
                   <td>{e.animal ? <Link to={`/animaux/${e.animal.id}`}>{e.animal.name} <span className="mono">{e.animal.code}</span></Link> : ''}</td>
                 </tr>
               ))}</tbody>

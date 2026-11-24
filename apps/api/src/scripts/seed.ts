@@ -27,7 +27,7 @@ export const DEMO_USERS = [
 ] as const;
 
 export const DEMO_ANIMALS = [
-  { id: '00000000-0000-4000-8000-0000000001a1', code: 'CI-BOV-00431', kind: 'individual', species: 'bovin', name: 'Kouadio', breed: 'N\'Dama', sex: 'M', bornOn: '2023-03-14', owner: '00000000-0000-4000-8000-0000000000a2', zone: ZONES[3]!.id, qty: null, rfid: null },
+  { id: '00000000-0000-4000-8000-0000000001a1', code: 'CI-BOV-00431', kind: 'individual', species: 'bovin', name: 'Kouadio', breed: 'N\'Dama', sex: 'M', bornOn: '2023-03-14', owner: '00000000-0000-4000-8000-0000000000a2', zone: ZONES[3]!.id, qty: null, rfid: '384000000000431' },
   { id: '00000000-0000-4000-8000-0000000001a2', code: 'CI-BOV-00432', kind: 'individual', species: 'bovin', name: 'Tacheté', breed: 'Zébu', sex: 'F', bornOn: '2022-08-02', owner: '00000000-0000-4000-8000-0000000000a1', zone: ZONES[2]!.id, qty: null, rfid: null },
   { id: '00000000-0000-4000-8000-0000000001a3', code: 'CI-VOL-00101', kind: 'lot', species: 'volaille', name: 'Poulets de chair — bande 1', breed: null, sex: null, bornOn: null, owner: '00000000-0000-4000-8000-0000000000a1', zone: ZONES[2]!.id, qty: 150, rfid: null },
 ] as const;
@@ -57,11 +57,15 @@ export async function seed(q: Queryable): Promise<void> {
       [a.id, a.code, a.kind, a.species, a.breed, a.name, a.sex, a.bornOn, a.owner, a.zone, a.qty, a.rfid],
     );
   }
-  // Aucun animal n'a de boucle au départ : c'est l'agent de terrain qui l'associe au code de l'animal.
-  // On ne crée donc qu'un stock de 10 boucles libres, à attribuer avec le compte agent de démonstration.
+  // Stock de boucles : celles déjà posées, et 10 boucles libres à attribuer par l'agent de démonstration.
+  await q.query(
+    `INSERT INTO rfid_tags (rfid, source, batch, created_by, animal_id, attached_by, attached_at)
+     SELECT a.rfid, 'importe', 'DEMO-LISTE', '00000000-0000-4000-8000-0000000000d1', a.id, '00000000-0000-4000-8000-0000000000c1', now() FROM animals a WHERE a.rfid IS NOT NULL ON CONFLICT DO NOTHING`,
+  );
   await q.query(
     `INSERT INTO rfid_tags (rfid, source, batch, created_by) SELECT '999000000000' || lpad(n::text, 3, '0'), 'genere', 'DEMO-STOCK', '00000000-0000-4000-8000-0000000000d1' FROM generate_series(101, 110) n ON CONFLICT DO NOTHING`,
   );
+  await q.query("INSERT INTO agents (user_id, organisation, title, created_by) VALUES ('00000000-0000-4000-8000-0000000000c1', 'Services vétérinaires', 'Agent de zone', '00000000-0000-4000-8000-0000000000d1') ON CONFLICT DO NOTHING");
   // Le vétérinaire de démonstration a un accès en cours sur le bovin de Seydou (renouvelé par scan ou soin, RG1).
   await q.query(
     `INSERT INTO access_grants (animal_id, vet_id, source, expires_on)

@@ -1,0 +1,34 @@
+AJOUTER UNE LANGUE (sans toucher au code)
+=========================================
+
+1. Ouvrez  langues.txt  (dans ce dossier) et ajoutez une ligne :
+
+       Nom de la langue ; abréviation
+
+   Exemples :   Dioula;dyu     Baoulé;bci     Sénoufo;sef     Bambara;bm
+   L'abréviation : 2 ou 3 lettres (le code ISO 639-3 de la langue est le plus sûr).
+
+2. Lancez :   pnpm --filter @carnet/web langue:sync
+   (déjà lancé tout seul par « pnpm dev » et « pnpm build »)
+
+   Cela crée, pour la nouvelle langue :
+     - la colonne dans  src/i18n/translations.csv  (rien de ce qui y est déjà n'est perdu) ;
+     - le fichier de langue  src/i18n/<abréviation>.json ;
+     - le dossier audio  public/audio/<abréviation>/ ;
+     - l'entrée dans le sélecteur de langue de l'application (grisée « bientôt » tant qu'elle n'a aucune traduction).
+
+3. ÉCRIT : un locuteur remplit la colonne de sa langue dans translations.csv
+   (garder {name} tel quel), puis :   pnpm --filter @carnet/web i18n:import
+   Avancement :                       pnpm --filter @carnet/web i18n:check
+
+4. ORAL : enregistrez chaque phrase en .mp3 et déposez les fichiers dans un sous-dossier de celui-ci,
+   nommé comme l'abréviation, par exemple  ajoutelangue/dyu/say.sick.mp3
+   Le nom du fichier est la clé de la phrase (liste : src/i18n/audio-a-enregistrer.csv).
+   Au prochain  langue:sync  (ou dev / build), les fichiers sont copiés dans public/audio/<abréviation>/.
+   Suivi :   pnpm --filter @carnet/web audio:check
+
+Remarques
+  - Les couleurs des colonnes dans translations.csv viennent de votre éditeur (extension « Rainbow CSV » de VS Code,
+    par exemple) : toute nouvelle colonne est colorée automatiquement. Un fichier CSV ne contient pas de couleurs.
+  - Seul le format .mp3 est lu par l'application. Un autre format (wav, m4a…) est signalé et ignoré.
+  - Pour retirer une langue : supprimez sa ligne de langues.txt (ses fichiers ne sont pas effacés).

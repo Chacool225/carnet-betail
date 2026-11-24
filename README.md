@@ -13,6 +13,9 @@ pnpm --filter @carnet/api seed           # comptes de démonstration (jeu minima
 pnpm --filter @carnet/api seed:complet  
 pnpm dev:api                             # http://localhost:3001
 pnpm --filter @carnet/web dev  
+pnpm --filter @carnet/web i18n:import
+
+expect(n).toBe(Nomb.migrations );
 ```
 
 Sans `DATABASE_URL`, l'API utilise PGlite (un vrai PostgreSQL en WebAssembly, données dans `.data/pglite`). Avec Docker : `docker compose up -d`, puis `DATABASE_URL=postgres://carnet:carnet@localhost:5432/carnet`.

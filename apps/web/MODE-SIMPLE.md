@@ -58,3 +58,15 @@ Dialogue « Mon veau tousse » → questions fermées en images → conseil prud
 
 ## 20. Mode agent relais (cahier des charges)
 Un agent ou un vétérinaire saisit pour un éleveur absent. Il faut le consentement de l'éleveur (code reçu par SMS ou fiche signée), le même journal d'audit que le point 16, et une limite de durée.
+
+## Écrans éleveur en mode simple (partie 3)
+Mode simple activé : ces écrans deviennent de grosses cartes (picto, couleur, haut-parleur) — code dans `src/pages/simple-views.tsx` :
+- **Alertes** : carte rouge/orange/bleue selon la gravité, picto selon le type, date relative.
+- **Historique** : 4 grosses pastilles de filtre, cartes colorées par catégorie.
+- **Marché** : deux grosses entrées (demandes, vendre), puis cartes avec photo, prix, zone.
+- **Scanner** : gros bouton caméra, fiche en carte, avertissement « volé » lu à voix haute.
+- **Messages** : cartes, point bleu si non lu, « Tout est lu ».
+- **Envois** : ✔ « Tout est envoyé » ou 🕒 compteur + gros bouton « Envoyer maintenant ».
+Voix : phrases fixes (`say.*`) enregistrées en dioula/baoulé ; textes venus des données lus par la voix française (ou phrase enregistrée du type dans une autre langue).
+Pas encore en mode simple : fiche animal (lecture), Demandes/négociation, détail d'une annonce.
+Test : `pnpm --filter @carnet/web test:simple3`.

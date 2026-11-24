@@ -1,25 +1,22 @@
 // Langues de l'application. Le français est la langue de référence (fr.json) : toute clé sans traduction s'affiche en français.
-// Les traductions dioula et baoulé se remplissent dans translations.csv puis `pnpm --filter @carnet/web i18n:import` (voir LANGUES.md).
+// Les langues se déclarent dans ajoutelangue/langues.txt (`pnpm --filter @carnet/web langue:sync`), leurs traductions se remplissent dans translations.csv puis `i18n:import` (voir LANGUES.md).
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { store } from '../api/client';
 import fr from './fr.json';
-import dyu from './dyu.json';
-import bci from './bci.json';
+import { EXTRA_DICTS, EXTRA_LANGS } from './langues.gen';
 
-export type Lang = 'fr' | 'dyu' | 'bci';
+/** 'fr' ou l'abréviation d'une langue déclarée dans ajoutelangue/langues.txt (dyu, bci…). */
+export type Lang = string;
 export type Key = keyof typeof fr;
 type Dict = Record<string, string>;
 
-const DICTS: Record<Lang, Dict> = { fr: fr as Dict, dyu: dyu as Dict, bci: bci as Dict };
-export const LANGS: { code: Lang; label: string; htmlLang: string }[] = [
-  { code: 'fr', label: 'Français', htmlLang: 'fr' },
-  { code: 'dyu', label: 'Dioula', htmlLang: 'dyu' },
-  { code: 'bci', label: 'Baoulé', htmlLang: 'bci' },
-];
+const DICTS: Record<Lang, Dict> = { fr: fr as Dict, ...EXTRA_DICTS };
+export const LANGS: { code: Lang; label: string; htmlLang: string }[] = [{ code: 'fr', label: 'Français', htmlLang: 'fr' }, ...EXTRA_LANGS];
 
 /** Part des textes traduits (0 à 100). Le français vaut toujours 100. */
 export function coverage(lang: Lang): number {
   if (lang === 'fr') return 100;
+  if (!DICTS[lang]) return 0;
   const total = Object.keys(fr).length;
   const done = Object.keys(fr).filter((k) => (DICTS[lang][k] ?? '').trim()).length;
   return Math.round((done * 100) / total);

@@ -29,7 +29,7 @@ const NAV: Record<Role, { to: string; label: Key; icon: string }[]> = {
   autorite: [
     { to: '/', label: 'nav.home', icon: 'home' }, { to: '/stats', label: 'nav.stats', icon: 'chart' }, { to: '/alertes', label: 'nav.alerts', icon: 'bell' },
     { to: '/veterinaires', label: 'nav.vets', icon: 'shield' }, { to: '/animaux', label: 'nav.animals', icon: 'cow' },
-    { to: '/campagnes', label: 'nav.campaigns', icon: 'shield' }, { to: '/boucles', label: 'nav.tags', icon: 'scan' }, { to: '/audit', label: 'nav.audit', icon: 'list' },
+    { to: '/campagnes', label: 'nav.campaigns', icon: 'shield' }, { to: '/agents', label: 'nav.agents', icon: 'cow' }, { to: '/boucles', label: 'nav.tags', icon: 'scan' }, { to: '/audit', label: 'nav.audit', icon: 'list' },
   ],
 };
 
@@ -87,7 +87,7 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <div className={`app ${user.prefs.simple ? 'simple' : ''} fs-${user.prefs.fontScale ?? 'm'} ${user.prefs.contrast ? 'hc' : ''} ${user.prefs.lite ? 'lite' : ''}`}>
       <header className="top">
-        <Link to="/" className="logo" aria-label={t('app.name')}><i><Icon name="heart" size={18} /></i><span>{t('app.name')}</span></Link>
+        <Link to="/" className="logo"><i><Icon name="heart" size={18} /></i> {t('app.name')}</Link>
         <span className="grow" />
         <Link to="/envoi" className={`netchip ${online ? '' : 'off'}`} aria-label={online ? t('shell.online') : t('shell.offline')}>
           <span className="dot" /> <span className="hide-sm">{online ? t('shell.online') : t('shell.offline')}</span>

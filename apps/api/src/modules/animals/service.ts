@@ -1,6 +1,7 @@
 import type { Db, Queryable, Row } from '../../db/index.js';
 import { AppError, conflict, forbidden, invalid, notFound } from '../../lib/errors.js';
 import { iso, writeAudit } from '../../lib/audit.js';
+import { diffFields } from '../../lib/changes.js';
 import { dateStr } from '../../lib/dates.js';
 import type { AuthContext } from '../../plugins/auth.js';
 import {
@@ -364,8 +365,14 @@ export async function updateAnimal(db: Db, auth: AuthContext, id: string, b: Upd
     if (newRfid) {
       await q.query(`INSERT INTO flows (animal_id, type, recorded_by, note) VALUES ($1,'identification',$2,$3)`, [id, auth.userId, `Boucle ${b.rfid}`]);
     }
-    await writeAudit(q, { actorId: auth.userId, animalId: id, action: 'animal.updated', detail: { fields: Object.keys(b) } });
     const fresh = (await q.query(`${BASE} WHERE a.id = $1`, [id]))[0]!;
+    // Trace : ce qui a changé, avec la valeur avant et la valeur après.
+    const changes = diffFields(
+      { name: row.name, breed: row.breed, sex: row.sex, bornOn: row.born_on, avgWeightKg: row.avg_weight_kg, zone: row.zone_name, rfid: row.rfid },
+      { name: fresh.name, breed: fresh.breed, sex: fresh.sex, bornOn: fresh.born_on, avgWeightKg: fresh.avg_weight_kg, zone: fresh.zone_name, rfid: fresh.rfid },
+      { name: 'Nom', breed: 'Race', sex: 'Sexe', bornOn: 'Naissance', avgWeightKg: 'Poids moyen (kg)', zone: 'Zone', rfid: 'Boucle RFID' },
+    );
+    await writeAudit(q, { actorId: auth.userId, animalId: id, action: 'animal.updated', detail: { fields: Object.keys(b), changes } });
     return toAnimal(fresh, (await photosFor(q, [id])).get(id) ?? []);
   });
 }

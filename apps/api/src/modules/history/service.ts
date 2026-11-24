@@ -29,8 +29,10 @@ const SELECT = `
  *   et, pour un animal qu'il a transféré, seulement jusqu'à la date du transfert.
  */
 function scopeFor(auth: AuthContext): string {
-  if (auth.role !== 'eleveur' && auth.role !== 'particulier') return 'l.actor_id = $1';
+  // Chacun voit aussi ce qui a été changé sur son propre compte par un autre (informations d'un agent modifiées par l'autorité, boucles attribuées…).
+  if (auth.role !== 'eleveur' && auth.role !== 'particulier') return `(l.actor_id = $1 OR l.detail->>'targetUserId' = $1::text)`;
   return `(l.actor_id = $1
+    OR l.detail->>'targetUserId' = $1::text
     OR l.animal_id IN (SELECT id FROM animals WHERE owner_id = $1)
     OR EXISTS (SELECT 1 FROM transfers t WHERE t.animal_id = l.animal_id AND t.from_user = $1 AND l.at <= t.created_at))`;
 }
@@ -66,6 +68,7 @@ function toEntry(r: any, auth: AuthContext) {
     category: categoryOf(r.action),
     label: describeAction(r.action, parseDetail(r.detail), { eventLabel: r.event_label, byMe, actorName: r.actor_name }),
     byMe,
+    changes: (parseDetail(r.detail)?.changes as unknown) ?? null,
     actor: r.actor_id ? { id: r.actor_id as string, name: r.actor_name as string, role: r.actor_role as string } : null,
     animal: r.animal_id ? { id: r.animal_id as string, code: r.public_code as string, name: r.animal_name as string } : null,
   };

@@ -8,6 +8,7 @@
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
     "test:e2e": "node test/e2e.mjs",
+    "langue:sync": "node scripts/langues.mjs",
     "i18n:export": "node scripts/i18n.mjs export",
     "i18n:import": "node scripts/i18n.mjs import",
     "i18n:check": "node scripts/i18n.mjs check",
@@ -17,7 +18,9 @@
     "audio:check": "node scripts/audio-check.mjs",
     "test:campagnes": "node test/campagnes.mjs",
     "test:voix": "node test/voix.mjs",
-    "test:boucles": "node test/boucles.mjs"
+    "test:boucles": "node test/boucles.mjs",
+    "test:simple3": "node test/simple3.mjs",
+    "test:agents": "node test/agents.mjs"
   },
   "dependencies": {
     "react": "^19.0.0",

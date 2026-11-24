@@ -3,18 +3,21 @@ import { saveBuyerProfile } from '../buyers/service.js';
 import type { Config } from '../../config.js';
 import { sendSms } from '../../lib/sms.js';
 import type { Db, Queryable, Row } from '../../db/index.js';
-import { AppError, conflict, invalid, notFound, tooMany, unauthorized } from '../../lib/errors.js';
+import { AppError, conflict, forbidden, invalid, notFound, tooMany, unauthorized } from '../../lib/errors.js';
 import { afterFailure, isLocked } from '../../lib/lockout.js';
 import { dummyVerify, hashSecret, verifySecret } from '../../lib/passwords.js';
 import { normalizePhone } from '../../lib/phone.js';
 import { hashToken, newRefreshToken, signAccessToken } from '../../lib/tokens.js';
 import { iso, writeAudit } from '../../lib/audit.js';
+import { diffFields } from '../../lib/changes.js';
 import type { LoginBody, PinLoginBody, RegisterBody, UpdateMeBody } from './schemas.js';
 
 export interface PublicUser {
   id: string;
   role: 'eleveur' | 'vet' | 'agent' | 'autorite' | 'particulier';
   name: string;
+  /** Code unique donné à la création : « AG-… » pour un agent, « EL-… » pour un éleveur. */
+  code: string | null;
   phone: string;
   email: string | null;
   zone: { id: string; name: string } | null;
@@ -43,6 +46,7 @@ export function toPublicUser(r: Row): PublicUser {
     id: r.id,
     role: r.role,
     name: r.name,
+    code: r.code ?? null,
     phone: r.phone,
     email: r.email ?? null,
     zone: r.zone_id ? { id: r.zone_id, name: r.zone_name } : null,
@@ -55,6 +59,11 @@ export function toPublicUser(r: Row): PublicUser {
 
 export async function getUserRow(q: Queryable, id: string): Promise<Row | undefined> {
   return (await q.query(`${USER_SELECT} WHERE u.id = $1`, [id]))[0];
+}
+
+/** Un compte désactivé par l'autorité (agent qui a quitté le service, par exemple) ne peut plus se connecter. */
+function assertActive(row: Row): void {
+  if (row.active === false) throw unauthorized('Ce compte est désactivé. Contactez l\'autorité.', 'account_disabled');
 }
 
 const invalidCredentials = () => unauthorized('Identifiants incorrects.', 'invalid_credentials');
@@ -173,6 +182,7 @@ async function checkSecret(
 export async function login(db: Db, cfg: Config, body: LoginBody, userAgent?: string): Promise<AuthResult> {
   const row = await findByIdentifier(db, body.identifier);
   const ok = await checkSecret(db, cfg, row, body.password, (r) => r.password_hash);
+  assertActive(ok);
   return db.tx(async (q) => {
     const result = await issueTokens(q, cfg, ok, { userAgent });
     await writeAudit(q, { actorId: ok.id, action: 'auth.login', detail: { method: 'password', device: userAgent?.slice(0, 120) ?? null } });
@@ -188,6 +198,7 @@ export async function pinLogin(db: Db, cfg: Config, body: PinLoginBody, userAgen
   // Le mode simple est réservé aux éleveurs.
   const usable = row && row.role === 'eleveur' ? row : undefined;
   const ok = await checkSecret(db, cfg, usable, body.pin, (r) => r.pin_hash);
+  assertActive(ok);
   return db.tx(async (q) => {
     const result = await issueTokens(q, cfg, ok, { userAgent });
     await writeAudit(q, { actorId: ok.id, action: 'auth.login', detail: { method: 'pin', device: userAgent?.slice(0, 120) ?? null } });
@@ -207,7 +218,7 @@ export async function refresh(db: Db, cfg: Config, refreshToken: string, userAge
     }
     if (new Date(t.expires_at).getTime() <= Date.now()) return { error: 'invalid' as const };
     const user = await getUserRow(q, t.user_id);
-    if (!user) return { error: 'invalid' as const };
+    if (!user || user.active === false) return { error: 'invalid' as const };
     await q.query('UPDATE refresh_tokens SET revoked_at = now() WHERE id = $1', [t.id]);
     const result = await issueTokens(q, cfg, user, { userAgent, family: t.family });
     const next = await q.query<{ id: string }>('SELECT id FROM refresh_tokens WHERE token_hash = $1', [hashToken(result.refreshToken)]);
@@ -250,6 +261,11 @@ export async function updateMe(db: Db, id: string, body: UpdateMeBody): Promise<
       const d = await q.query('SELECT 1 FROM users WHERE email = $1 AND id <> $2', [body.email, id]);
       if (d.length) throw conflict('email_taken', 'Cette adresse e-mail a déjà un compte.');
     }
+    const before = await getUserRow(q, id);
+    // La zone d'un agent définit ce qu'il peut voir : seule l'autorité la change.
+    if (before?.role === 'agent' && body.zoneId !== undefined && body.zoneId !== before.zone_id) {
+      throw forbidden("La zone d'un agent est définie par l'autorité.", 'agent_zone_locked');
+    }
     const sets: string[] = [];
     const params: unknown[] = [id];
     const add = (col: string, v: unknown) => {
@@ -262,7 +278,15 @@ export async function updateMe(db: Db, id: string, body: UpdateMeBody): Promise<
     if (body.zoneId !== undefined) add('zone_id', body.zoneId);
     if (body.prefs !== undefined) add('prefs', JSON.stringify(body.prefs));
     await q.query(`UPDATE users SET ${sets.join(', ')}, updated_at = now() WHERE id = $1`, params);
-    return toPublicUser((await getUserRow(q, id))!);
+    const after = (await getUserRow(q, id))!;
+    // Trace : ce qui a changé, avec la valeur avant et la valeur après (les préférences d'affichage ne comptent pas).
+    const changes = diffFields(
+      { name: before?.name, phone: before?.phone, email: before?.email, zone: before?.zone_name },
+      { name: after.name, phone: after.phone, email: after.email, zone: after.zone_name },
+      { name: 'Nom', phone: 'Téléphone', email: 'E-mail', zone: 'Zone' },
+    );
+    if (changes.length) await writeAudit(q, { actorId: id, action: 'profile.updated', detail: { targetUserId: id, changes } });
+    return toPublicUser(after);
   });
 }
 

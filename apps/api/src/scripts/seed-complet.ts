@@ -43,7 +43,7 @@ export const U = {
 const A = (n: number) => uid('02', n);
 export const ANIMAL = {
   kouadio: DEMO_ANIMALS[0].id, tachete: DEMO_ANIMALS[1].id, bande1: DEMO_ANIMALS[2].id,
-  noiraud: A(4), zebu: A(5), taurillon: A(6), blanchette: A(7), chevres: A(8), poulesPonte: A(9), pintades: A(10),
+  bayard: A(19), rex: A(20), minou: A(21), biche: A(22), noiraud: A(4), zebu: A(5), taurillon: A(6), blanchette: A(7), chevres: A(8), poulesPonte: A(9), pintades: A(10),
   porcs: A(11), lapins: A(12), tilapia: A(13), tabaski: A(14), fatim: A(15), belier: A(16), bleuet: A(17), lotResto: A(18),
 };
 
@@ -343,6 +343,7 @@ export async function seedComplet(q: Queryable, now: Date = new Date()): Promise
 
   // --- Kouadio (Seydou, Ferkessédougou) : suivi vétérinaire, pesées, suspicion de fièvre aphteuse écartée.
   const K = ANIMAL.kouadio;
+  await flow(K, 'identification', 128, { note: 'Boucle 384000000000431', by: U.seydou, hour: 8 });
   audit(T(128, 8, 5), U.seydou, K, 'animal.created', { code: 'CI-BOV-00431', kind: 'individual', species: 'bovin' });
   for (const [ago, kg] of [[100, 285], [70, 312], [40, 340], [10, 365]] as const) await flow(K, 'pesee', ago, { weight: kg, by: U.seydou, note: `Pesée au pont-bascule` });
   // Le vaccin « charbon » du seed minimal a été inséré sans journal : on lui ajoute sa ligne d'audit.
@@ -394,7 +395,7 @@ export async function seedComplet(q: Queryable, now: Date = new Date()): Promise
 
   // --- Noiraud (Awa) : jeune taureau en vente, négociation avec trois acheteurs.
   const NO = ANIMAL.noiraud;
-  await animal({ id: NO, code: 'CI-BOV-00500', kind: 'individual', species: 'bovin', breed: "N'Dama", name: 'Noiraud', sex: 'M', bornOn: '2024-03-01', owner: U.awa, zone: Z.korhogo, ago: 90 });
+  await animal({ id: NO, code: 'CI-BOV-00500', kind: 'individual', species: 'bovin', breed: "N'Dama", name: 'Noiraud', sex: 'M', bornOn: '2024-03-01', owner: U.awa, zone: Z.korhogo, rfid: '384000000000500', ago: 90 });
   await grant(NO, U.yao, 'enregistrement', 90);
   await flow(NO, 'pesee', 60, { weight: 280, by: U.awa });
   await flow(NO, 'pesee', 30, { weight: 310, by: U.awa });
@@ -675,6 +676,26 @@ export async function seedComplet(q: Queryable, now: Date = new Date()): Promise
   }
 
   // Le journal est en ajout seul et son numéro suit l'ordre d'insertion : on l'écrit trié par date.
+  // --- Boucles et nouvelles espèces (zone Korhogo, agent Soro) ---
+  // Bayard (équidé de Moussa) : boucle posée par l'agent Soro, prise dans le stock. Rex (chien) et Minou (chat) attendent leur boucle.
+  // Biche : ancienne boucle hexadécimale, saisie avant que la pose soit réservée aux agents.
+  const BAY = ANIMAL.bayard, REX = ANIMAL.rex, MIN = ANIMAL.minou, BIC = ANIMAL.biche;
+  await animal({ id: BAY, code: 'CI-EQU-00600', kind: 'individual', species: 'equide', breed: 'Barbe', name: 'Bayard', sex: 'M', bornOn: '2021-05-10', owner: U.moussa, zone: Z.korhogo, ago: 70 });
+  await animal({ id: REX, code: 'CI-CHI-00601', kind: 'individual', species: 'chien', breed: 'Berger local', name: 'Rex', sex: 'M', bornOn: '2023-09-01', owner: U.awa, zone: Z.korhogo, ago: 40 });
+  await animal({ id: MIN, code: 'CI-CHA-00602', kind: 'individual', species: 'chat', name: 'Minou', sex: 'F', bornOn: '2024-02-14', owner: U.moussa, zone: Z.korhogo, ago: 35 });
+  await animal({ id: BIC, code: 'CI-BOV-00603', kind: 'individual', species: 'bovin', breed: 'Zébu', name: 'Biche', sex: 'F', bornOn: '2022-11-20', owner: U.moussa, zone: Z.korhogo, rfid: '0A1B2C3D4E5F', ago: 60 });
+  await health(BAY, { type: 'vaccin', label: 'Grippe équine', ago: 30, next: 335, vet: U.sylla });
+  await health(REX, { type: 'vaccin', label: 'Rage', ago: 20, next: 345, vet: U.sylla });
+  await q.query("UPDATE animals SET rfid = '999000000000031', updated_at = $2 WHERE id = $1", [BAY, T(25, 10, 15)]);
+  await q.query(
+    `INSERT INTO rfid_tags (rfid, source, batch, created_by, created_at, animal_id, attached_by, attached_at) VALUES ('999000000000031','genere','TERRAIN-1',$1,$2,$3,$4,$5)`,
+    [U.autorite, T(40, 9, 0), BAY, U.soro, T(25, 10, 15)],
+  );
+  await flow(BAY, 'identification', 25, { note: 'Boucle 999000000000031', by: U.soro, hour: 10 });
+  audit(T(40, 9, 0), U.autorite, null, 'tags.generated', { batch: 'TERRAIN-1', count: 40 });
+  audit(T(35, 9, 0), U.autorite, null, 'tags.imported', { batch: 'DEMO-LISTE', added: 4, skipped: 0 });
+  audit(T(25, 10, 15), U.soro, BAY, 'tag.attached', { rfid: '999000000000031' });
+
   audits.sort((a, b) => a.at.getTime() - b.at.getTime());
   for (const a of audits) {
     await q.query('INSERT INTO audit_log (actor_id, animal_id, action, detail, at) VALUES ($1,$2,$3,$4,$5)', [a.actor, a.animal, a.action, a.detail === null ? null : JSON.stringify(a.detail), a.at]);
@@ -686,12 +707,32 @@ export async function seedComplet(q: Queryable, now: Date = new Date()): Promise
   // Quelques rappels sont déjà lus, d'autres non : l'écran des notifications montre les deux états.
   await q.query("UPDATE notifications SET read_at = created_at + interval '3 hours' WHERE kind = 'reminder' AND title LIKE 'En retard%' AND user_id = $1", [U.moussa]);
 
-  // Aucun animal n'a de boucle : c'est l'agent de terrain qui l'associe au code de l'animal.
-  // On crée seulement 30 boucles libres pour essayer l'attribution (compte agent : Soro, zone Korhogo).
+  // Stock de boucles : celles déjà posées sur les fiches de démonstration, et 30 boucles libres pour essayer l'attribution (compte agent : Soro, zone Korhogo).
+  await q.query(
+    `INSERT INTO rfid_tags (rfid, source, batch, created_by, animal_id, attached_by, attached_at)
+     SELECT a.rfid, 'importe', 'DEMO-LISTE', $1, a.id, $2, a.created_at FROM animals a WHERE a.rfid IS NOT NULL ON CONFLICT DO NOTHING`,
+    [U.autorite, U.soro],
+  );
   await q.query(
     `INSERT INTO rfid_tags (rfid, source, batch, created_by) SELECT '999000000000' || lpad(n::text, 3, '0'), 'genere', 'DEMO-STOCK', $1 FROM generate_series(101, 130) n ON CONFLICT DO NOTHING`,
     [U.autorite],
   );
+  // L'agent Soro : fiche définie par l'autorité, 10 boucles du stock démo qui lui sont confiées, et la trace de ce qui a été modifié.
+  const soroCode = (await q.query('SELECT code FROM users WHERE id = $1', [U.soro]))[0]!.code as string;
+  await q.query('INSERT INTO agents (user_id, organisation, title, notes, created_by) VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING', [U.soro, 'ANADER', 'Agent de zone', 'Tournées du mardi et du jeudi', U.autorite]);
+  await q.query("UPDATE rfid_tags SET assigned_to = $1, assigned_at = now() - interval '2 days' WHERE batch = 'DEMO-STOCK' AND animal_id IS NULL AND rfid <= '999000000000110'", [U.soro]);
+  const aud2: Array<[Date, Id, string, unknown]> = [
+    [T(120, 9, 0), U.autorite, 'agent.created', { targetUserId: U.soro, code: soroCode, name: 'Agent Soro', zone: 'Korhogo' }],
+    [T(60, 11, 0), U.autorite, 'agent.updated', { targetUserId: U.soro, code: soroCode, name: 'Agent Soro', changes: [
+      { field: 'zone', label: 'Zone', before: 'Bouaké', after: 'Korhogo' },
+      { field: 'title', label: 'Fonction', before: null, after: 'Agent de zone' },
+    ] }],
+    [T(2, 8, 30), U.autorite, 'tag.assigned', { targetUserId: U.soro, agentName: 'Agent Soro', agentCode: soroCode, count: 10, batch: 'DEMO-STOCK' }],
+    [T(30, 16, 0), U.moussa, 'profile.updated', { targetUserId: U.moussa, changes: [{ field: 'zone', label: 'Zone', before: 'Ferkessédougou', after: 'Korhogo' }] }],
+  ];
+  for (const [at, actor, action, detail] of aud2) {
+    await q.query('INSERT INTO audit_log (actor_id, animal_id, action, detail, at) VALUES ($1,NULL,$2,$3,$4)', [actor, action, JSON.stringify(detail), at]);
+  }
   await verify(q);
   return { skipped: false, counts: await tableCounts(q) };
 
@@ -723,6 +764,11 @@ export async function verify(q: Queryable): Promise<void> {
    OR (a.status = 'abattu' AND NOT EXISTS (SELECT 1 FROM flows f WHERE f.animal_id = a.id AND f.type = 'abattage'))
    OR (a.status = 'decede' AND NOT EXISTS (SELECT 1 FROM flows f WHERE f.animal_id = a.id AND f.type = 'mortalite'))
    OR (a.status = 'vole' AND NOT EXISTS (SELECT 1 FROM flows f WHERE f.animal_id = a.id AND f.type = 'vol'))`);
+  await check('boucle de fiche absente du stock', 'SELECT a.public_code AS id FROM animals a WHERE a.rfid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM rfid_tags t WHERE t.rfid = a.rfid AND t.animal_id = a.id)');
+  await check('agent ou éleveur sans code', "SELECT name AS id FROM users WHERE role IN ('agent', 'eleveur') AND code IS NULL");
+  await check('boucle confiée à un compte qui n\'est pas un agent', "SELECT t.rfid AS id FROM rfid_tags t JOIN users u ON u.id = t.assigned_to WHERE u.role <> 'agent'");
+  await check('boucle du stock associée à un animal qui ne la porte pas', 'SELECT t.rfid AS id FROM rfid_tags t JOIN animals a ON a.id = t.animal_id WHERE a.rfid IS DISTINCT FROM t.rfid');
+  await check('boucle posée sur un lot', "SELECT public_code AS id FROM animals WHERE kind = 'lot' AND rfid IS NOT NULL");
   await check('annonce sur un animal non actif', "SELECT public_code AS id FROM animals WHERE listed_at IS NOT NULL AND status <> 'actif'");
   await check('annonce hors du stock', "SELECT public_code AS id FROM animals WHERE listed_at IS NOT NULL AND kind = 'lot' AND listing_qty > qty");
   await check('transfert sans changement de propriétaire', 'SELECT t.animal_id AS id FROM transfers t JOIN animals a ON a.id = t.animal_id WHERE a.owner_id NOT IN (SELECT to_user FROM transfers WHERE animal_id = t.animal_id)');
@@ -744,7 +790,7 @@ const KNOWN_ACTIONS = [
   'animal.created', 'animal.updated', 'animal.photo_added', 'animal.photo_removed', 'health.recorded', 'health.corrected', 'animal.mortality', 'case.opened', 'case.updated',
   'animal.sold', 'animal.slaughtered', 'animal.transferred', 'animal.theft_declared', 'animal.recovered', 'access.granted', 'access.renewed', 'access.revoked',
   'market.listed', 'market.unlisted', 'market.request_sent', 'market.request_accepted', 'market.request_refused', 'market.request_cancelled', 'market.agreement',
-  'animal.split_received', 'market.sold_to_buyer', 'alert.handled', 'tag.attached', 'tags.generated', 'tags.imported',
+  'animal.split_received', 'market.sold_to_buyer', 'alert.handled', 'tag.attached', 'tags.generated', 'tags.imported', 'tag.assigned', 'tag.released', 'agent.created', 'agent.updated', 'agent.password_reset', 'profile.updated',
 ];
 
 async function tableCounts(q: Queryable): Promise<Record<string, number>> {

@@ -83,13 +83,20 @@ export function ProfilePage() {
   return (
     <>
       <PageHead title="Mon profil" sub={<><Badge tone="blue">{ROLE_LABEL[user!.role]}</Badge> · {phone(user!.phone)}</>} />
+      {user!.code && (
+        <Card title={user!.role === 'agent' ? "Mon code d'agent" : 'Mon code éleveur'}>
+          <div className="codebox"><span className="mono" data-testid="my-code">{user!.code}</span>
+            <button type="button" className="btn sm" onClick={() => void navigator.clipboard?.writeText(user!.code!)}>Copier</button></div>
+          <p className="mute">{user!.role === 'agent' ? "Il vous identifie dans l'historique et sur les boucles qui vous sont confiées." : "Donnez ce code à l'agent de terrain : il lui permet de vous retrouver. Il ne change jamais."}</p>
+        </Card>
+      )}
       {user!.role === 'vet' && user!.vet && <div className={`banner ${user!.vet.verified ? 'ok' : 'warn'}`}>{user!.vet.verified ? `Numéro d'ordre ${user!.vet.orderNumber} vérifié.` : `Numéro d'ordre ${user!.vet.orderNumber} en attente de vérification par les autorités.`}</div>}
       <div className="grid2">
         <Card title="Informations">
           <form className="form" onSubmit={save}>
             <Field label="Nom" error={errs.name}>{(id) => <input id={id} value={name} onChange={(e) => setName(e.target.value)} required maxLength={80} />}</Field>
             <Field label="Email (facultatif)" error={errs.email}>{(id) => <input id={id} type="email" value={email} onChange={(e) => setEmail(e.target.value)} />}</Field>
-            <Field label="Zone" error={errs.zoneId}>{(id) => <select id={id} value={zoneId} onChange={(e) => setZoneId(e.target.value)}><option value="">—</option>{zones.data?.items.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}</select>}</Field>
+            <Field label="Zone" error={errs.zoneId}>{(id) => <select id={id} value={zoneId} disabled={user!.role === 'agent'} title={user!.role === 'agent' ? "Votre zone est définie par l'autorité." : undefined} onChange={(e) => setZoneId(e.target.value)}><option value="">—</option>{zones.data?.items.map((z) => <option key={z.id} value={z.id}>{z.name}</option>)}</select>}</Field>
             <div className="actions end"><button className="btn pri" disabled={busy}>Enregistrer</button></div>
           </form>
         </Card>

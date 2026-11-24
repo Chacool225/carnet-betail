@@ -14,13 +14,29 @@ const batchName = z.string().trim().min(1).max(60);
 export const generateBody = z.object({ count: z.number().int().min(1).max(MAX_GENERATE), batch: batchName.optional() });
 export const importBody = z.object({ rfids: z.array(z.string().max(60)).min(1).max(MAX_IMPORT), batch: batchName.optional() });
 export const attachBody = z.object({ code: z.string().trim().min(3).max(40).transform((v) => v.toUpperCase()), rfid });
+export const MAX_ASSIGN = 500; // boucles attribuées à un agent en une fois
+export const assignBody = z
+  .object({
+    agentId: z.string().uuid(),
+    /** Prend les plus anciennes boucles libres non attribuées… */
+    count: z.number().int().min(1).max(MAX_ASSIGN).optional(),
+    /** …ou exactement celles-ci. */
+    rfids: z.array(z.string().max(60)).min(1).max(MAX_ASSIGN).optional(),
+    batch: batchName.optional(),
+  })
+  .refine((v) => !!v.count !== !!v.rfids, { message: 'Indiquez un nombre de boucles ou une liste de numéros, pas les deux.' });
+export const releaseBody = z.object({ agentId: z.string().uuid(), rfids: z.array(z.string().max(60)).min(1).max(MAX_ASSIGN).optional() });
+export type AssignBody = z.infer<typeof assignBody>;
+export type ReleaseBody = z.infer<typeof releaseBody>;
+
 export const tagsQuery = z.object({
+  agentId: z.string().uuid().optional(),
   status: z.enum(['libre', 'attribuee']).optional(),
   batch: batchName.optional(),
   q: z.string().trim().max(40).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
   offset: z.coerce.number().int().min(0).default(0),
 });
-export const exportQuery = z.object({ status: z.enum(['libre', 'attribuee']).optional(), batch: batchName.optional() });
+export const exportQuery = z.object({ status: z.enum(['libre', 'attribuee']).optional(), batch: batchName.optional(), agentId: z.string().uuid().optional() });
 export type TagsQuery = z.infer<typeof tagsQuery>;
 export type AttachBody = z.infer<typeof attachBody>;

@@ -1,3 +1,4 @@
+import { ChangeList } from '../ui/changes';
 import { useState } from 'react';
 import { api, downloadCsv, qs } from '../api/client';
 import type { Archive, HealthEvent, HistoryCategory, HistoryEntry, Page } from '../api/types';
@@ -62,6 +63,7 @@ export function HistoryPage() {
                       <span className="when">{hour(e.at)}</span>
                       <div className="grow">
                         <b>{e.label}</b> <Badge tone={CAT_TONE[e.category]}>{HISTORY_CATEGORY[e.category]}</Badge>
+                        <ChangeList changes={e.changes} />
                         <br /><span className="mute">
                           {e.animal && <><Link to={`/animaux/${e.animal.id}`}>{e.animal.name}</Link> <span className="mono">{e.animal.code}</span> · </>}
                           {e.byMe ? 'Vous' : e.actor ? e.actor.name : 'Système'}
