@@ -1,5 +1,7 @@
 // Carte des alertes : bulles par zone, clic = filtre.
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createMock } from './mock-server.mjs';
@@ -36,7 +38,7 @@ try {
   await page.getByRole('button', { name: /Korhogo/ }).click(); await page.waitForTimeout(500);
   ok(await page.getByText('Alerte 3 Abidjan').count() === 1, 'second clic : retour à toutes les alertes');
   ok(errors.length === 0, 'aucune erreur JavaScript ' + errors.join('|'));
-  await page.screenshot({ path: '/tmp/claude-0/map.png' });
-} catch (e) { console.log('FAIL', e.message); fails++; await page.screenshot({ path: '/tmp/claude-0/fail.png' }); }
+  await page.screenshot({ path: join(tmpdir(), 'map.png') });
+} catch (e) { console.log('FAIL', e.message); fails++; await page.screenshot({ path: join(tmpdir(), 'fail.png') }); }
 await browser.close(); mock.server.close();
 console.log(fails ? `${fails} échec(s)` : 'Tout passe'); process.exit(fails ? 1 : 0);

@@ -4,7 +4,7 @@
 // Les enregistrements (micro ou fichier) sont convertis en mp3 mono par ffmpeg (le seul format lu par l'application).
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -62,6 +62,79 @@ function setTranslation(code, key, text) {
   setCsvCell(lang, key, t);
 }
 
+
+const stamp = () => new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+const txtFile = () => join(root, 'ajoutelangue/langues.txt');
+const LINE = /^(.+?)\s*[;,:\t]\s*([A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})?)$/;
+const badRequest = (message, status = 400) => Object.assign(new Error(message), { status });
+
+/** Écrit translations.csv (en-tête sans guillemets, comme le fait `langue:sync`). */
+function writeRows(rows) {
+  const [head, ...body] = rows;
+  writeFileSync(csvPath, '\ufeff' + [head.join(';'), ...body.map((r) => r.map(q).join(';'))].join('\r\n') + '\r\n');
+}
+const readRows = () => (existsSync(csvPath) ? parseCsv(readFileSync(csvPath, 'utf8').replace(/^\ufeff/, '')) : []);
+
+/** Copie de sécurité avant toute modification de langue : `ajoutelangue/_corbeille/<nom>/`. */
+function backup(name) {
+  const dir = join(root, 'ajoutelangue/_corbeille', name);
+  mkdirSync(dir, { recursive: true });
+  if (existsSync(csvPath)) copyFileSync(csvPath, join(dir, 'translations.csv'));
+  if (existsSync(txtFile())) copyFileSync(txtFile(), join(dir, 'langues.txt'));
+  return dir;
+}
+
+function updateLang(oldCode, name, newCodeRaw) {
+  const { langs } = readLangues();
+  const lang = langs.find((l) => l.code === oldCode);
+  if (!lang) throw badRequest('Langue inconnue.', 404);
+  const label = String(name ?? '').trim(), code = String(newCodeRaw ?? '').trim().toLowerCase();
+  if (!label || /[;\r\n]/.test(label)) throw badRequest('Écrivez le nom de la langue.');
+  if (!/^[a-z]{2,3}$/.test(code)) throw badRequest("L'abréviation doit avoir 2 ou 3 lettres.");
+  if (code === 'fr' || langs.some((l) => l.code === code && l.code !== oldCode)) throw badRequest(`L'abréviation « ${code} » est déjà utilisée.`, 409);
+  if (langs.some((l) => l.code !== oldCode && l.label.toLowerCase() === label.toLowerCase())) throw badRequest(`« ${label} » existe déjà.`, 409);
+  if (label === lang.label && code === oldCode) throw badRequest("Rien n'a changé.");
+  backup(`avant-modification-${oldCode}-${stamp()}`);
+  const rows = readRows();
+  const col = rows.length ? columnOf(rows[0], lang) : -1;
+  if (col >= 0) { rows[0][col] = label.toLowerCase(); writeRows(rows); }
+  const lines = readFileSync(txtFile(), 'utf8').replace(/^\ufeff/, '').split(/\r?\n/).map((raw) => {
+    const m = LINE.exec(raw.trim());
+    return m && m[2].toLowerCase() === oldCode && !raw.trim().startsWith('#') ? `${label};${code}` : raw;
+  });
+  writeFileSync(txtFile(), lines.join('\n'));
+  if (code !== oldCode) {
+    const j = join(i18nDir, `${oldCode}.json`);
+    if (existsSync(j)) renameSync(j, join(i18nDir, `${code}.json`));
+    if (existsSync(audioDir(oldCode))) renameSync(audioDir(oldCode), audioDir(code));
+    const drop = join(root, 'ajoutelangue', oldCode);
+    if (existsSync(drop)) renameSync(drop, join(root, 'ajoutelangue', code));
+  }
+  syncLangues({ quiet: true });
+}
+
+/** Supprime une langue : tout est d'abord déplacé dans `ajoutelangue/_corbeille/<code>-<date>/` (récupérable à la main). */
+function deleteLang(code, confirmName) {
+  const { langs } = readLangues();
+  const lang = langs.find((l) => l.code === code);
+  if (!lang) throw badRequest('Langue inconnue.', 404);
+  if (String(confirmName ?? '').trim().toLowerCase() !== lang.label.toLowerCase()) throw badRequest('Le nom tapé ne correspond pas : suppression annulée.');
+  const dir = backup(`${code}-${stamp()}`);
+  const j = join(i18nDir, `${code}.json`);
+  if (existsSync(j)) { copyFileSync(j, join(dir, `${code}.json`)); rmSync(j); }
+  if (existsSync(audioDir(code))) renameSync(audioDir(code), join(dir, 'audio'));
+  const rows = readRows();
+  const col = rows.length ? columnOf(rows[0], lang) : -1;
+  if (col >= 0) writeRows(rows.map((r) => r.filter((_, i) => i !== col)));
+  const lines = readFileSync(txtFile(), 'utf8').replace(/^\ufeff/, '').split(/\r?\n/).filter((raw) => {
+    const m = LINE.exec(raw.trim());
+    return !(m && m[2].toLowerCase() === code && !raw.trim().startsWith('#'));
+  });
+  writeFileSync(txtFile(), lines.join('\n'));
+  syncLangues({ quiet: true });
+  return dir;
+}
+
 let ffmpegOk = false;
 spawn('ffmpeg', ['-version']).on('error', () => { ffmpegOk = false; }).on('close', (c) => { ffmpegOk = c === 0; });
 
@@ -107,6 +180,18 @@ export function createStudio() {
         appendFileSync(file, `${old && !old.endsWith('\n') ? '\n' : ''}${label};${c}\n`);
         syncLangues({ quiet: true });
         return send(res, 201, state());
+      }
+
+      let lm;
+      if ((lm = /^\/api\/langs\/([a-z]{2,3})$/.exec(path)) && req.method === 'PUT') {
+        const b = JSON.parse((await readBody(req, 10_000)).toString() || '{}');
+        updateLang(lm[1], b.name, b.code);
+        return send(res, 200, state());
+      }
+      if (lm && req.method === 'DELETE') {
+        const b = JSON.parse((await readBody(req, 10_000)).toString() || '{}');
+        const dir = deleteLang(lm[1], b.confirm);
+        return send(res, 200, { ...state(), backup: dir.replace(root, '').replace(/^[\\/]/, '') });
       }
 
       if (req.method === 'PUT' && path === '/api/tr') {

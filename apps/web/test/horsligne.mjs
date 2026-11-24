@@ -1,5 +1,7 @@
 // Mode hors ligne : préparer le téléphone, couper le réseau, retrouver fiches / listes / scanner, agir sans réseau, renvoi au retour du réseau.
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createMock } from './mock-server.mjs';
@@ -50,6 +52,6 @@ try {
   await ctx.setOffline(false); await page.evaluate(() => window.dispatchEvent(new Event('online'))); await page.waitForTimeout(2500);
   ok(mock.events.some((e) => e.animalId === an.id && e.type === 'vaccin'), 'retour du réseau : le soin part tout seul');
   ok(errors.length === 0, 'aucune erreur JS ' + errors.join('|'));
-} catch (e) { console.log('FAIL exception', e.message); fails++; await page.screenshot({ path: '/tmp/claude-0/horsligne.png' }); }
+} catch (e) { console.log('FAIL exception', e.message); fails++; await page.screenshot({ path: join(tmpdir(), 'horsligne.png') }); }
 await browser.close(); mock.server.close();
 process.exit(fails ? 1 : 0);

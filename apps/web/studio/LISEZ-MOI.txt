@@ -12,3 +12,11 @@ Prérequis : ffmpeg installé (les enregistrements sont convertis en mp3, seul f
 - Après des modifications, relancez l'application (pnpm dev) pour qu'elle prenne les nouvelles langues.
 Les codes proposés pour les langues connues viennent de la norme ISO 639-3 ; pour une langue peu documentée, vérifiez sur iso639-3.sil.org.
 Test : pnpm --filter @carnet/web test:studio (travaille sur une copie, vos fichiers ne sont pas touchés).
+
+MODIFIER / SUPPRIMER UNE LANGUE (colonne de gauche, sous la liste)
+- ✏ Modifier : changer le nom et/ou l'abréviation. Un résumé « avant → après » est demandé en confirmation ; si l'abréviation change,
+  le fichier <code>.json et le dossier audio sont renommés. Une copie de sécurité est faite avant (ajoutelangue/_corbeille/avant-modification-…).
+- 🗑 Supprimer : il faut retaper le nom de la langue. Rien n'est effacé pour de bon : textes, audios et copies du CSV et de langues.txt
+  sont déplacés dans ajoutelangue/_corbeille/<code>-<date>/ (récupérables à la main). Pensez à ajouter « ajoutelangue/_corbeille » à .gitignore si vous ne voulez pas les publier.
+- Confirmations demandées aussi pour : remplacer ou effacer une traduction déjà écrite (avant/après affichés), remplacer ou supprimer un audio.
+  Remplir un mot encore vide ne demande rien.

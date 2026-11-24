@@ -1,6 +1,9 @@
 // Test de bout en bout dans un vrai Chromium, contre le faux serveur (test/mock-server.mjs).
 // Usage : node test/e2e.mjs   (après `pnpm build`). Sortie 0 = tout passe.
 import { createRequire } from 'node:module';
+import { writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createMock } from './mock-server.mjs';
@@ -9,6 +12,8 @@ const { chromium } = require('playwright');
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const mock = createMock({ staticDir: join(root, 'dist') });
 await new Promise((r) => mock.server.listen(0, r));
+const PHOTO = join(tmpdir(), 'carnet-photo-test.png');
+writeFileSync(PHOTO, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'));
 const base = `http://localhost:${mock.server.address().port}`;
 const browser = await chromium.launch();
 let fails = 0; const ok = (c, m) => { console.log(`${c ? 'OK  ' : 'FAIL'} ${m}`); if (!c) fails++; };
@@ -154,7 +159,7 @@ try {
   await page.getByText('Bande').first().click();
   await page.getByRole('tab', { name: 'Photos' }).click();
   await page.getByRole('button', { name: 'Ajouter' }).click();
-  await page.locator('input[type=file]').setInputFiles('/tmp/claude-0/photo.png');
+  await page.locator('input[type=file]').setInputFiles(PHOTO);
   await page.getByRole('button', { name: 'Ajouter' }).last().click();
   await page.waitForTimeout(600);
   ok(mock.stats.uploads === 1 && mock.stats.lastUploadBytes > 100, 'photo : envoyée vers /photos/upload');

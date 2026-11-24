@@ -1,5 +1,7 @@
 // Mode simple, partie 2 : ajouter un animal en images, liste en cartes, vol, mortalité d'un lot, retours ✔, réglages de confort, rappels lus.
 import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createMock } from './mock-server.mjs';
@@ -83,6 +85,6 @@ try {
   await page.getByRole('button', { name: /Écouter mes rappels/ }).click(); await page.waitForTimeout(300);
   ok((await said()).includes('Rien à faire cette semaine.') || (await said()).some((s) => s.startsWith('Cette semaine')), 'rappels lus ou « rien à faire » dit');
   ok(errors.length === 0, 'aucune erreur JavaScript ' + errors.join('|'));
-} catch (e) { console.log('FAIL', e.message); fails++; await page.screenshot({ path: '/tmp/claude-0/fail2.png' }); }
+} catch (e) { console.log('FAIL', e.message); fails++; await page.screenshot({ path: join(tmpdir(), 'fail2.png') }); }
 await browser.close(); mock.server.close();
 console.log(fails ? `${fails} échec(s)` : 'Tout passe'); process.exit(fails ? 1 : 0);

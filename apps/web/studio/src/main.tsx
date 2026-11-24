@@ -15,6 +15,66 @@ const call = async (method: string, path: string, body?: BodyInit | object, raw 
 const holders = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join(',');
 const speakFr = (text: string) => { try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text.replace(/\{\w+\}/g, '')); u.lang = 'fr-FR'; speechSynthesis.speak(u); } catch { /* pas de voix */ } };
 
+interface AskOpts { title: string; lines: string[]; yes: string; danger?: boolean; type?: string }
+type Ask = (o: AskOpts) => Promise<boolean>;
+
+/** Fenêtre de confirmation : rien d'important ne se modifie ou ne se supprime sans elle. `type` : il faut retaper ce mot pour valider. */
+function useConfirm(): [Ask, React.ReactNode] {
+  const [cur, setCur] = useState<(AskOpts & { done: (b: boolean) => void }) | null>(null);
+  const [typed, setTyped] = useState('');
+  const ask: Ask = (o) => new Promise((done) => { setTyped(''); setCur({ ...o, done }); });
+  const close = (b: boolean) => { cur?.done(b); setCur(null); };
+  const node = cur && (
+    <div className="overlay" role="dialog" aria-modal="true" aria-label={cur.title} onKeyDown={(e) => e.key === 'Escape' && close(false)}>
+      <div className="dialog">
+        <h3>{cur.title}</h3>
+        {cur.lines.map((l, i) => <p key={i}>{l}</p>)}
+        {cur.type && <label>Pour confirmer, tapez « {cur.type} » :<input autoFocus value={typed} onChange={(e) => setTyped(e.target.value)} /></label>}
+        <div className="row">
+          <button autoFocus={!cur.type} onClick={() => close(false)}>Annuler</button>
+          <button className={cur.danger ? 'danger solid' : 'pri'} disabled={!!cur.type && typed.trim().toLowerCase() !== cur.type.toLowerCase()} onClick={() => close(true)}>{cur.yes}</button>
+        </div>
+      </div>
+    </div>
+  );
+  return [ask, node];
+}
+
+function ManageLang({ s, lang, ask, onState, onDeleted }: { s: State; lang: Lang; ask: Ask; onState: (n: State, newCode?: string) => void; onDeleted: () => void }) {
+  const [edit, setEdit] = useState(false); const [name, setName] = useState(lang.label); const [code, setCode] = useState(lang.code); const [err, setErr] = useState(''); const [info, setInfo] = useState('');
+  useEffect(() => { setEdit(false); setName(lang.label); setCode(lang.code); setErr(''); }, [lang.code, lang.label]);
+  const nText = Object.keys(s.tr[lang.code] ?? {}).length, nAudio = s.audio[lang.code]?.length ?? 0;
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault(); setErr('');
+    const lines = [name.trim() !== lang.label ? `Nom : « ${lang.label} » → « ${name.trim()} »` : '', code !== lang.code ? `Abréviation : ${lang.code} → ${code}` : ''].filter(Boolean);
+    if (!lines.length) { setEdit(false); return; }
+    if (code !== lang.code) lines.push(`Le fichier ${lang.code}.json et le dossier audio ${lang.code}/ seront renommés (${nText} texte(s), ${nAudio} audio). Une copie de sécurité est faite dans ajoutelangue/_corbeille/.`);
+    if (!(await ask({ title: 'Modifier cette langue ?', lines, yes: 'Oui, modifier' }))) return;
+    try { onState(await call('PUT', `/api/langs/${lang.code}`, { name, code }), code); setInfo(`${code}|Langue modifiée ✔`); setEdit(false); } catch (x) { setErr((x as Error).message); }
+  };
+  const del = async () => {
+    setErr('');
+    const ok = await ask({ title: `Supprimer « ${lang.label} » ?`, danger: true, yes: 'Supprimer définitivement', type: lang.label, lines: [
+      `Cette langue sera retirée de l'application, avec ses ${nText} traduction(s) écrite(s) et ses ${nAudio} enregistrement(s) audio.`,
+      'Tout est d\'abord déplacé dans ajoutelangue/_corbeille/ : vous pouvez le récupérer à la main, mais plus depuis l\'atelier.' ] });
+    if (!ok) return;
+    try { const r = await call('DELETE', `/api/langs/${lang.code}`, { confirm: lang.label }); onState(r); onDeleted(); } catch (x) { setErr((x as Error).message); }
+  };
+  return (
+    <div className="manage">
+      <h3>{lang.label} <span className="mono mute">{lang.code}</span></h3>
+      {edit ? (
+        <form onSubmit={save} className="newlang">
+          <label>Nom<input value={name} onChange={(e) => setName(e.target.value)} /></label>
+          <label>Abréviation<input className="mono" maxLength={3} value={code} onChange={(e) => setCode(e.target.value.toLowerCase().replace(/[^a-z]/g, ''))} /></label>
+          <div className="row"><button className="pri" disabled={!name.trim() || code.length < 2}>Enregistrer…</button><button type="button" onClick={() => { setEdit(false); setName(lang.label); setCode(lang.code); }}>Annuler</button></div>
+        </form>
+      ) : <div className="row"><button onClick={() => setEdit(true)}>✏ Modifier</button><button className="danger" onClick={() => void del()}>🗑 Supprimer</button></div>}
+      {err && <p className="err">{err}</p>}{info.startsWith(`${lang.code}|`) && <p className="ok" role="status">{info.split('|')[1]}</p>}
+    </div>
+  );
+}
+
 function NewLang({ taken, onDone }: { taken: State; onDone: (s: State, code: string) => void }) {
   const [name, setName] = useState(''); const [code, setCode] = useState(''); const [alts, setAlts] = useState<string[]>([]); const [src, setSrc] = useState(''); const [err, setErr] = useState(''); const touched = useRef(false);
   useEffect(() => {
@@ -60,15 +120,22 @@ function Recorder({ onBlob }: { onBlob: (b: Blob) => void }) {
   );
 }
 
-function Detail({ s, word, code, onChange, onNext }: { s: State; word: Word; code: string; onChange: () => void; onNext: () => void }) {
+function Detail({ s, word, code, onChange, onNext, ask }: { s: State; word: Word; code: string; onChange: () => void; onNext: () => void; ask: Ask }) {
   const saved = s.tr[code]?.[word.key] ?? '';
   const [text, setText] = useState(saved); const [msg, setMsg] = useState(''); const [pending, setPending] = useState<Blob | null>(null); const [url, setUrl] = useState(''); const [bust, setBust] = useState(0);
   const hasAudio = s.audio[code]?.includes(word.key);
   useEffect(() => { setText(saved); setMsg(''); setPending(null); }, [word.key, code]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!pending) { setUrl(''); return; } const u = URL.createObjectURL(pending); setUrl(u); return () => URL.revokeObjectURL(u); }, [pending]);
-  const saveText = async () => { try { await call('PUT', '/api/tr', { code, key: word.key, text }); setMsg('Texte enregistré ✔'); onChange(); } catch (e) { setMsg((e as Error).message); } };
-  const saveAudio = async () => { if (!pending) return; try { await call('PUT', `/api/audio/${code}/${encodeURIComponent(word.key)}`, pending, true); setPending(null); setBust(Date.now()); setMsg('Audio enregistré ✔ (mp3)'); onChange(); } catch (e) { setMsg((e as Error).message); } };
-  const delAudio = async () => { if (!confirm('Supprimer cet enregistrement ?')) return; await call('DELETE', `/api/audio/${code}/${encodeURIComponent(word.key)}`); setMsg('Audio supprimé'); onChange(); };
+  const saveText = async (): Promise<boolean> => {
+    const old = saved.trim(), now = text.trim();
+    if (old && old !== now && !(await ask({ title: now ? 'Remplacer cette traduction ?' : 'Effacer cette traduction ?', danger: !now, yes: now ? 'Oui, remplacer' : 'Oui, effacer', lines: [`Avant : ${old}`, now ? `Après : ${now}` : 'Après : (vide)'] }))) return false;
+    try { await call('PUT', '/api/tr', { code, key: word.key, text }); setMsg('Texte enregistré ✔'); onChange(); return true; } catch (e) { setMsg((e as Error).message); return false; }
+  };
+  const saveAudio = async () => {
+    if (!pending) return;
+    if (hasAudio && !(await ask({ title: "Remplacer l'enregistrement ?", yes: 'Oui, remplacer', lines: ["L'enregistrement actuel de ce mot sera écrasé par le nouveau."] }))) return;
+    try { await call('PUT', `/api/audio/${code}/${encodeURIComponent(word.key)}`, pending, true); setPending(null); setBust(Date.now()); setMsg('Audio enregistré ✔ (mp3)'); onChange(); } catch (e) { setMsg((e as Error).message); } };
+  const delAudio = async () => { if (!(await ask({ title: 'Supprimer cet enregistrement ?', danger: true, yes: 'Oui, supprimer', lines: [`« ${word.fr} » n'aura plus de voix en ${lang.label.toLowerCase()}.`] }))) return; await call('DELETE', `/api/audio/${code}/${encodeURIComponent(word.key)}`); setMsg('Audio supprimé'); onChange(); };
   const lang = s.langs.find((l) => l.code === code)!;
   const warn = text.trim() && holders(text) !== holders(word.fr);
   const frAudio = (
@@ -80,7 +147,7 @@ function Detail({ s, word, code, onChange, onNext }: { s: State; word: Word; cod
       <h3>En {lang.label.toLowerCase()}</h3>
       <textarea value={text} onChange={(e) => { setText(e.target.value); setMsg(''); }} rows={3} placeholder={`Traduction en ${lang.label.toLowerCase()}…`} />
       {warn && <p className="err">⚠ Gardez les mots entre accolades comme dans le français : {holders(word.fr) || '(aucun)'}</p>}
-      <div className="row"><button className="pri" onClick={saveText} disabled={text.trim() === saved}>Enregistrer le texte</button><button onClick={() => { void saveText().then(onNext); }} disabled={text.trim() === saved}>Enregistrer et suivant →</button></div>
+      <div className="row"><button className="pri" onClick={() => void saveText()} disabled={text.trim() === saved}>Enregistrer le texte</button><button onClick={() => { void saveText().then((ok) => ok && onNext()); }} disabled={text.trim() === saved}>Enregistrer et suivant →</button></div>
       <h3>Voix</h3>
       {word.spoken ? null : <p className="mute">Cette phrase est surtout écrite à l'écran ; l'audio est facultatif.</p>}
       {hasAudio && !pending && (<div className="row"><audio controls src={`/audio/${code}/${encodeURIComponent(word.key)}.mp3?v=${bust}`} /><button className="danger" onClick={delAudio}>Supprimer</button></div>)}
@@ -98,7 +165,7 @@ function Detail({ s, word, code, onChange, onNext }: { s: State; word: Word; cod
 }
 
 function App() {
-  const [s, setS] = useState<State | null>(null); const [err, setErr] = useState('');
+  const [s, setS] = useState<State | null>(null); const [err, setErr] = useState(''); const [ask, dialog] = useConfirm();
   const [code, setCode] = useState(''); const [sel, setSel] = useState(''); const [q, setQ] = useState(''); const [scope, setScope] = useState<'voix' | 'tout'>('voix'); const [show, setShow] = useState<'tous' | 'afaire' | 'faits' | 'sansaudio'>('tous');
   const load = useCallback(async () => { try { const n = await call('GET', '/api/state'); setS(n); setCode((c) => c || n.langs[0]?.code || ''); } catch (e) { setErr((e as Error).message); } }, []);
   useEffect(() => { void load(); }, [load]);
@@ -119,6 +186,7 @@ function App() {
   const stats = (c: string) => { const sp = s.words.filter((w) => w.spoken); return { t: s.words.filter((w) => s.tr[c]?.[w.key]).length, a: sp.filter((w) => s.audio[c]?.includes(w.key)).length, ta: sp.length }; };
   return (
     <div className="studio">
+      {dialog}
       <aside>
         <h1>Atelier des langues</h1>
         {!s.ffmpeg && <p className="err">ffmpeg introuvable : les enregistrements ne pourront pas être convertis en mp3.</p>}
@@ -129,6 +197,7 @@ function App() {
               <span className="bar"><i style={{ width: `${(st.t * 100) / s.words.length}%` }} /></span>
               <small>{st.t}/{s.words.length} textes · {st.a}/{st.ta} voix</small></button></li>); })}
         </ul>
+        {s.langs.find((l) => l.code === code) && <ManageLang s={s} lang={s.langs.find((l) => l.code === code)!} ask={ask} onState={(n, nc) => { setS(n); setCode((c) => nc ?? (n.langs.some((l) => l.code === c) ? c : '')); }} onDeleted={() => { setCode(''); setSel(''); }} />}
         <NewLang taken={s} onDone={(n, c) => { setS(n); setCode(c); }} />
       </aside>
       <main>
@@ -150,7 +219,7 @@ function App() {
                     <span className="flags"><i title="Texte" className={s.tr[code]?.[w.key] ? 'y' : ''}>Aa</i><i title="Voix" className={s.audio[code]?.includes(w.key) ? 'y' : ''}>🎤</i></span>
                   </button></li>))}
               </ul>
-              {word ? <Detail s={s} word={word} code={code} onChange={load} onNext={nextWord} /> : <p className="pad mute">Choisissez un mot dans la liste.</p>}
+              {word ? <Detail s={s} word={word} code={code} onChange={load} onNext={nextWord} ask={ask} /> : <p className="pad mute">Choisissez un mot dans la liste.</p>}
             </div>
           </>
         )}

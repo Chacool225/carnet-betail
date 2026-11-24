@@ -1,6 +1,6 @@
 // Atelier des langues : tourne sur une COPIE du projet (vos vraies traductions ne sont pas touchées).
 import { createRequire } from 'node:module';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -60,9 +60,40 @@ try {
   const ph = await page.evaluate(async () => (await (await fetch('/api/state')).json()).words.find((w) => /\{\w+\}/.test(w.fr))?.key);
   if (ph) { await page.fill('.filters input', ''); await page.selectOption('select[aria-label="Quels mots"]', 'tout'); await page.fill('.filters input', ph); await page.locator('.words button').first().click(); await page.fill('.detail textarea', 'sans accolade'); ok(await page.locator('text=Gardez les mots entre accolades').count() === 1, 'alerte si {mot} oublié'); }
   // suppression
-  page.once('dialog', (d) => d.accept()); await page.fill('.filters input', ''); await page.selectOption('select[aria-label="Quels mots"]', 'voix');
-  await page.locator('.words button').first().click(); await page.click('button.danger'); await page.waitForTimeout(600);
-  ok(!existsSync(mp3), 'audio supprimé');
+  await page.fill('.filters input', ''); await page.selectOption('select[aria-label="Quels mots"]', 'voix');
+  await page.locator('.words button').first().click(); await page.click('.detail button.danger'); await page.waitForSelector('.dialog');
+  ok(existsSync(mp3), 'suppression d\'audio : confirmation demandée avant');
+  await page.click('.dialog >> text=Annuler'); await page.waitForTimeout(300); ok(existsSync(mp3), 'annuler garde l\'audio');
+  await page.click('.detail button.danger'); await page.click('.dialog >> text=Oui, supprimer'); await page.waitForTimeout(600);
+  ok(!existsSync(mp3), 'audio supprimé après confirmation');
+  // remplacer une traduction existante : confirmation avec avant / après
+  await page.locator('.words button').first().click(); await page.fill('.detail textarea', 'Autre texte'); await page.click('text=Enregistrer le texte'); await page.waitForSelector('.dialog');
+  ok((await page.locator('.dialog').innerText()).includes('Bonjour en sénoufo') && (await page.locator('.dialog').innerText()).includes('Autre texte'), 'remplacement : « avant / après » affiché');
+  await page.click('.dialog >> text=Annuler'); await page.waitForTimeout(300);
+  ok(JSON.parse(readFileSync(join(copy, 'src/i18n/sef.json'), 'utf8'))[key] === 'Bonjour en sénoufo', 'annuler garde l\'ancienne traduction');
+  await page.click('text=Enregistrer le texte'); await page.click('.dialog >> text=Oui, remplacer'); await page.waitForSelector('.ok');
+  ok(JSON.parse(readFileSync(join(copy, 'src/i18n/sef.json'), 'utf8'))[key] === 'Autre texte', 'remplacement confirmé');
+  // modifier la langue : nom + abréviation
+  await page.click('.manage >> text=Modifier'); await page.fill('.manage input >> nth=0', 'Senoufo du nord'); await page.fill('.manage input >> nth=1', 'snf'); await page.click('.manage >> text=Enregistrer…'); await page.waitForSelector('.dialog');
+  ok((await page.locator('.dialog').innerText()).includes('sef → snf'), 'modification : résumé des changements affiché');
+  await page.click('.dialog >> text=Annuler'); await page.waitForTimeout(300); ok(existsSync(join(copy, 'src/i18n/sef.json')), 'annuler ne renomme rien');
+  await page.click('.manage >> text=Enregistrer…'); await page.click('.dialog >> text=Oui, modifier'); await page.waitForSelector('.manage .ok, .manage .err', { timeout: 5000 });
+  ok(existsSync(join(copy, 'src/i18n/snf.json')) && !existsSync(join(copy, 'src/i18n/sef.json')) && existsSync(join(copy, 'public/audio/snf')) && !existsSync(join(copy, 'public/audio/sef')), 'fichiers et dossier audio renommés');
+  ok(readFileSync(join(copy, 'ajoutelangue/langues.txt'), 'utf8').includes('Senoufo du nord;snf') && !readFileSync(join(copy, 'ajoutelangue/langues.txt'), 'utf8').includes(';sef'), 'langues.txt mis à jour');
+  const csv = readFileSync(join(copy, 'src/i18n/translations.csv'), 'utf8');
+  ok(csv.split('\n')[0].toLowerCase().includes('senoufo du nord') && !csv.split('\n')[0].toLowerCase().includes('sénoufo') && csv.includes('Autre texte'), 'colonne du CSV renommée, traductions gardées');
+  ok(existsSync(join(copy, 'ajoutelangue/_corbeille')) && readdirSync(join(copy, 'ajoutelangue/_corbeille')).some((d) => d.startsWith('avant-modification-sef')), 'copie de sécurité faite avant modification');
+  // supprimer la langue : il faut retaper le nom
+  await page.click('.manage >> text=Supprimer'); await page.waitForSelector('.dialog');
+  ok(await page.locator('.dialog button.solid').isDisabled(), 'suppression : bouton bloqué tant que le nom n\'est pas retapé');
+  await page.fill('.dialog input', 'mauvais nom'); ok(await page.locator('.dialog button.solid').isDisabled(), 'mauvais nom : toujours bloqué');
+  await page.click('.dialog >> text=Annuler'); await page.waitForTimeout(200); ok(existsSync(join(copy, 'src/i18n/snf.json')), 'annuler garde la langue');
+  await page.click('.manage >> text=Supprimer'); await page.fill('.dialog input', 'senoufo du nord'); await page.click('.dialog button.solid'); await page.waitForTimeout(900);
+  ok(!existsSync(join(copy, 'src/i18n/snf.json')) && !existsSync(join(copy, 'public/audio/snf')), 'langue supprimée (fichier et audio)');
+  const dels = readdirSync(join(copy, 'ajoutelangue/_corbeille')).filter((d) => d.startsWith('snf-'));
+  ok(dels.length === 1 && existsSync(join(copy, 'ajoutelangue/_corbeille', dels[0], 'snf.json')), 'tout est rangé dans _corbeille (récupérable)');
+  ok(!readFileSync(join(copy, 'src/i18n/translations.csv'), 'utf8').split('\n')[0].toLowerCase().includes('senoufo') && !readFileSync(join(copy, 'src/i18n/langues.gen.ts'), 'utf8').includes('snf'), 'colonne CSV et langues.gen.ts nettoyés');
+  ok(await page.locator('.langs li').count() === 2, 'la liste ne montre plus que deux langues');
   ok(errors.length === 0, 'aucune erreur JS ' + errors.join('|'));
 } catch (e) { console.log('FAIL exception', e.message); fails++; }
 await browser.close(); server.close(); rmSync(copy, { recursive: true, force: true });
