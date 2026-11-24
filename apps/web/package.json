@@ -24,6 +24,7 @@
     "test:simple3": "node test/simple3.mjs",
     "test:simple4": "node test/simple4.mjs",
     "test:horsligne": "node test/horsligne.mjs",
+    "test:voixhorsligne": "node test/voixhorsligne.mjs",
     "test:agents": "node test/agents.mjs"
   },
   "dependencies": {

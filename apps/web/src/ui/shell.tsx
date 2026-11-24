@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Icon } from './kit';
+import { Icon, useToast } from './kit';
 import { useAuth } from './auth';
 import { Link, useLoc } from '../lib/router';
 import { queue, flushQueue } from '../api/offline';
@@ -82,6 +82,13 @@ export function Shell({ children }: { children: ReactNode }) {
   }, [online, user]);
 
   useAutoPrepare(user?.role === 'eleveur' || user?.role === 'agent', online);
+  const toast = useToast();
+  useEffect(() => {
+    let last = 0;
+    const f = () => { if (Date.now() - last > 60_000) { last = Date.now(); toast(t('shell.noVoice'), 'info'); } };
+    window.addEventListener('carnet:novoice', f);
+    return () => window.removeEventListener('carnet:novoice', f);
+  }, [toast, t]);
   if (!user) return null;
   setComfort(user.prefs); // lu par la voix et les retours d'action ; idempotent
   const nav = NAV[user.role];

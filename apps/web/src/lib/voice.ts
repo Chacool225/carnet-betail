@@ -40,8 +40,17 @@ export function speakFrench(text: string): void {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
   stopSpeech();
   const u = new SpeechSynthesisUtterance(text); u.lang = 'fr-FR'; u.rate = c.rate;
+  // Sans réseau, les voix « en ligne » du téléphone (par exemple Google) restent muettes : on choisit une voix installée sur l'appareil.
+  const fr = (window.speechSynthesis.getVoices?.() ?? []).filter((v) => v.lang.toLowerCase().replace('_', '-').startsWith('fr'));
+  if (fr.length && navigator.onLine === false) {
+    const local = fr.find((v) => v.localService);
+    if (local) u.voice = local;
+    else { try { window.dispatchEvent(new Event('carnet:novoice')); } catch { /* pas de fenêtre */ } return; }
+  }
   window.speechSynthesis.speak(u);
 }
+// Les voix du téléphone se chargent un peu après le démarrage : on les demande tôt pour qu'elles soient prêtes hors-ligne.
+if (typeof window !== 'undefined' && 'speechSynthesis' in window) { try { window.speechSynthesis.getVoices(); window.speechSynthesis.addEventListener?.('voiceschanged', () => window.speechSynthesis.getVoices()); } catch { /* sans voix */ } }
 /** Lit un texte libre avec la voix française du téléphone (messages d'erreur ou de succès). Silencieux dans les autres langues : sans enregistrement, on ne lit pas du français avec un accent de synthèse. */
 export function speakText(text: string): void {
   if (typeof document === 'undefined' || document.documentElement.lang !== 'fr') return;

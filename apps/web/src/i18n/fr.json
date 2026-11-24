@@ -218,5 +218,6 @@
  "offline.needNet": "Il faut du réseau pour préparer.",
  "simple.savedOn": "Enregistré le {d} (sans réseau)",
  "simple.offlineFound": "Sans réseau : fiche trouvée sur le téléphone",
- "simple.pending": "{n} à envoyer"
+ "simple.pending": "{n} à envoyer",
+ "shell.noVoice": "Pas de voix française installée sur le téléphone : sans réseau, elle ne peut pas parler. Installez-la dans Réglages › Synthèse vocale."
 }

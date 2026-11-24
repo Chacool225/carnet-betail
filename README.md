@@ -16,6 +16,7 @@ pnpm --filter @carnet/web dev
 pnpm --filter @carnet/web studio         # http://localhost:5180 page de langue()
 (pnpm --filter @carnet/web i18n:export
 >> pnpm --filter @carnet/web studio)
+(recharge)
 pnpm --filter @carnet/web i18n:import
 
 expect(n).toBe(Nomb.migrations );

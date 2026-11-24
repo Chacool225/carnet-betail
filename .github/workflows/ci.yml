@@ -37,6 +37,7 @@ jobs:
       - run: pnpm --filter @carnet/web test:simple3
       - run: pnpm --filter @carnet/web test:simple4
       - run: pnpm --filter @carnet/web test:horsligne
+      - run: pnpm --filter @carnet/web test:voixhorsligne
       - run: pnpm --filter @carnet/web test:map
       - run: pnpm --filter @carnet/web test:campagnes
       - uses: actions/upload-artifact@v4
