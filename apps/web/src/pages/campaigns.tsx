@@ -10,7 +10,7 @@ import { Badge, Card, Empty, ErrorBox, Field, Icon, PageHead, Spinner, useAction
 const target = (c: Pick<Campaign, 'species' | 'zone'>) => `${c.species ? SPECIES[c.species].plural : 'Toutes espèces'} · ${c.zone ? c.zone.name : 'Tout le pays'}`;
 
 function Bar({ rate, label }: { rate: number; label: string }) {
-  return <div className="bar" role="img" aria-label={`${label} : ${rate} %`}><i style={{ width: `${Math.min(100, rate)}%` }} className={rate >= 80 ? 'ok' : rate >= 40 ? 'mid' : 'low'} /></div>;
+  return <div className="cbar" role="img" aria-label={`${label} : ${rate} %`}><i style={{ width: `${Math.min(100, rate)}%` }} className={rate >= 80 ? 'ok' : rate >= 40 ? 'mid' : 'low'} /></div>;
 }
 
 export function CampaignsPage() {

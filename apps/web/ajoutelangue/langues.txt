@@ -6,4 +6,3 @@ Dioula;dyu
 Baoulé;bci
 senoufo;sef
 Gouro;gro
-bété;bet

@@ -26,6 +26,8 @@ try {
   ok(await page.locator('.scard.green').count() >= 1, 'fiche animal en grosses cartes');
   ok(await page.locator('.tiles .tile').count() === 6, 'six gros boutons d\'action');
   ok(await page.locator('.animal-head').count() === 0, 'plus de détails techniques à l\'écran');
+  const nav = await page.locator('nav.bar').boundingBox();
+  ok(nav && nav.height >= 48, 'barre de navigation du bas bien visible (hauteur ' + Math.round(nav?.height ?? 0) + ' px)');
   // soin : vaccin
   await page.getByRole('button', { name: /Soin ou vaccin/ }).first().click(); await page.waitForTimeout(500);
   await btn('Un vaccin').click(); await btn('Suivant').click(); await btn('Envoyer').click(); await page.waitForTimeout(900);
