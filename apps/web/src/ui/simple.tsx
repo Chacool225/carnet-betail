@@ -31,26 +31,26 @@ export function Wizard({ title, phrases, step, setStep, onClose, onSubmit, canNe
 }
 
 /** Choix d'un nombre : gros ➖ ➕ ou saisie directe au clavier numérique, grand chiffre et rangée d'icônes pour « voir » la quantité. */
-export function Counter({ value, onChange, min = 1, max = 100000, icon = PICTO.animals }: { value: number; onChange: (n: number) => void; min?: number; max?: number; icon?: string }) {
+export function Counter({ value, onChange, min = 1, max = 100000, icon = PICTO.animals, step = 1, unit }: { value: number; onChange: (n: number) => void; min?: number; max?: number; icon?: string; step?: number; unit?: string }) {
   const [text, setText] = useState<string | null>(null); // texte en cours de frappe ; null = on affiche la valeur
   const clamp = (n: number) => Math.min(max, Math.max(min, n));
   const cur = useRef(value); cur.current = value; // dernière valeur connue : deux touchers très rapprochés comptent tous les deux
   const set = (n: number) => { cur.current = n; onChange(n); };
   const type = (raw: string) => {
-    const digits = raw.replace(/\D/g, '').slice(0, 6);
+    const digits = raw.replace(/\D/g, '').slice(0, 7);
     setText(digits); // on laisse le champ vide le temps de taper
     if (digits) set(clamp(Number(digits)));
   };
-  const shown = Math.min(value, 10);
+  const shown = unit ? 0 : Math.min(value, 10);
   return (
     <div className="counter">
       <div className="scount">
-        <button type="button" className="sbtn" aria-label="−" onClick={() => { haptic(); setText(null); set(clamp(cur.current - 1)); }}>➖</button>
+        <button type="button" className="sbtn" aria-label="−" onClick={() => { haptic(); setText(null); set(clamp(cur.current - step)); }}>➖</button>
         <input className="cnum" inputMode="numeric" pattern="[0-9]*" aria-label="Nombre" value={text ?? String(value)} onChange={(e) => type(e.target.value)}
           onFocus={(e) => e.target.select()} onBlur={() => setText(null)} />
-        <button type="button" className="sbtn" aria-label="+" onClick={() => { haptic(); setText(null); set(clamp(cur.current + 1)); }}>➕</button>
+        <button type="button" className="sbtn" aria-label="+" onClick={() => { haptic(); setText(null); set(clamp(cur.current + step)); }}>➕</button>
       </div>
-      <div className="crow" aria-hidden="true">{Array.from({ length: shown }, (_, i) => <span key={i}>{icon}</span>)}{value > 10 && <b>+{value - 10}</b>}</div>
+      <div className="crow" aria-hidden="true">{unit ? <b>{unit}</b> : <>{Array.from({ length: shown }, (_, i) => <span key={i}>{icon}</span>)}{value > 10 && <b>+{value - 10}</b>}</>}</div>
     </div>
   );
 }

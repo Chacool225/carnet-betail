@@ -43,7 +43,7 @@ try {
   ok(await page.locator('.scards, .sdone').count() >= 1, 'messages en grosses cartes ou état vide');
   // envois
   await page.goto(base + '/#/envoi'); await page.waitForTimeout(500);
-  ok(await page.locator('.sdone').count() === 1, 'envois : tout est envoyé');
+  ok(await page.getByText('Tout est envoyé').count() >= 1, 'envois : tout est envoyé');
   ok(errors.length === 0, 'aucune erreur JS ' + errors.join('|'));
 } catch (e) { console.log('FAIL exception', e.message); fails++; }
 await browser.close(); mock.server.close();

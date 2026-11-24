@@ -4,6 +4,7 @@ import type { BuyerProfile, User, Zone } from '../api/types';
 import { BuyerFields, buyerBody, buyerFromProfile, emptyBuyer, type BuyerForm } from '../ui/buyer';
 import { Badge, Card, Field, PageHead, useAction, useQuery, useToast } from '../ui/kit';
 import { useAuth } from '../ui/auth';
+import { OfflineCard } from '../ui/offline';
 import { ROLE_LABEL, phone } from '../lib/format';
 
 export function applyTheme(t?: string): void {
@@ -112,6 +113,7 @@ export function ProfilePage() {
             <Field label="Taille du texte">{(id) => <select id={id} value={(user!.prefs.fontScale as string) ?? 'm'} onChange={(e) => pref({ fontScale: e.target.value })}><option value="m">Normale</option><option value="l">Grande</option><option value="xl">Très grande</option></select>}</Field>
           </Card>
         )}
+        {(user!.role === 'eleveur' || user!.role === 'agent') && <OfflineCard />}
         <Card title="Affichage">
           <label className="switch"><input type="checkbox" checked={!!user!.prefs.simple} onChange={(e) => pref({ simple: e.target.checked })} /> <span><b>Mode simple</b><br /><span className="mute">Gros boutons, images, lecture à voix haute, connexion par code à 4 chiffres.</span></span></label>
           <Field label="Thème">{(id) => <select id={id} value={user!.prefs.theme ?? ''} onChange={(e) => pref({ theme: e.target.value || undefined })}><option value="">Automatique</option><option value="light">Clair</option><option value="dark">Sombre</option></select>}</Field>

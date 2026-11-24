@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { api } from '../api/client';
+import { NetworkError, api } from '../api/client';
+import { findCachedAnimal } from '../api/prefetch';
 import type { AnimalCard } from '../api/types';
 import { Badge, Card, ErrorBox, Field, Icon, PageHead, useAction, useToast } from '../ui/kit';
 import { useAuth } from '../ui/auth';
@@ -74,7 +75,10 @@ export function ScanPage() {
         return;
       }
       setCard(await api.get<AnimalCard>(`/animals/lookup?${qsv}`));
-    } catch (e) { setErr(e); }
+    } catch (e) {
+      const off = e instanceof NetworkError && !isVet ? findCachedAnimal(user!.id, p) : null; // hors-ligne : liste préparée sur le téléphone
+      if (off) { setCard(off); toast('Hors-ligne : fiche retrouvée dans la liste enregistrée sur le téléphone.', 'info'); } else setErr(e);
+    }
   };
   const submit = (e: React.FormEvent) => { e.preventDefault(); void search(text); };
 

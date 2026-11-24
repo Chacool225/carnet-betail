@@ -7,6 +7,7 @@ import { api } from '../api/client';
 import { setComfort } from '../lib/voice';
 import type { Role } from '../api/types';
 import { LangPicker, useLang, type Key } from '../i18n';
+import { useAutoPrepare } from './offline';
 
 const NAV: Record<Role, { to: string; label: Key; icon: string }[]> = {
   eleveur: [
@@ -80,6 +81,7 @@ export function Shell({ children }: { children: ReactNode }) {
     return () => clearInterval(t);
   }, [online, user]);
 
+  useAutoPrepare(user?.role === 'eleveur' || user?.role === 'agent', online);
   if (!user) return null;
   setComfort(user.prefs); // lu par la voix et les retours d'action ; idempotent
   const nav = NAV[user.role];
@@ -104,7 +106,7 @@ export function Shell({ children }: { children: ReactNode }) {
           ))}
           <span className="foot">{user.name}<br />{t(`role.${user.role}`)}{user.zone ? ` · ${user.zone.name}` : ''}</span>
         </nav>
-        <main><div className="wrap">{!online && <div className="banner off" role="status">{t('shell.offlineBanner')}</div>}{children}</div></main>
+        <main><div className="wrap">{!online && <div className="banner off" role="status">{t('shell.offlineBanner')}</div>}{user.prefs.simple && pending > 0 && path !== '/envoi' && <Link to="/envoi" className="banner warn pendingbar">🕒 {t('simple.pending', { n: pending })}</Link>}{children}</div></main>
       </div>
       <nav className="bar" aria-label="Navigation">
         {nav.map((n) => (

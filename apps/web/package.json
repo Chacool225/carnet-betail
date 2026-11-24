@@ -9,6 +9,8 @@
     "typecheck": "tsc --noEmit",
     "test:e2e": "node test/e2e.mjs",
     "langue:sync": "node scripts/langues.mjs",
+    "studio": "node scripts/studio.mjs",
+    "test:studio": "node test/studio.mjs",
     "i18n:export": "node scripts/i18n.mjs export",
     "i18n:import": "node scripts/i18n.mjs import",
     "i18n:check": "node scripts/i18n.mjs check",
@@ -20,6 +22,8 @@
     "test:voix": "node test/voix.mjs",
     "test:boucles": "node test/boucles.mjs",
     "test:simple3": "node test/simple3.mjs",
+    "test:simple4": "node test/simple4.mjs",
+    "test:horsligne": "node test/horsligne.mjs",
     "test:agents": "node test/agents.mjs"
   },
   "dependencies": {

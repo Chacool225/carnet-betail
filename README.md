@@ -13,6 +13,7 @@ pnpm --filter @carnet/api seed           # comptes de démonstration (jeu minima
 pnpm --filter @carnet/api seed:complet  
 pnpm dev:api                             # http://localhost:3001
 pnpm --filter @carnet/web dev  
+pnpm --filter @carnet/web studio         # http://localhost:5180 page de langue
 pnpm --filter @carnet/web i18n:import
 
 expect(n).toBe(Nomb.migrations );

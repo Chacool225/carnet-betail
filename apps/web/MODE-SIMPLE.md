@@ -70,3 +70,18 @@ Mode simple activé : ces écrans deviennent de grosses cartes (picto, couleur, 
 Voix : phrases fixes (`say.*`) enregistrées en dioula/baoulé ; textes venus des données lus par la voix française (ou phrase enregistrée du type dans une autre langue).
 Pas encore en mode simple : fiche animal (lecture), Demandes/négociation, détail d'une annonce.
 Test : `pnpm --filter @carnet/web test:simple3`.
+
+## Partie 4 : fiche animal, annonce, achat, demandes
+- **Fiche d'un animal** (éleveur, mode simple) : cartes « peut-on vendre ? » (✔ vert ou ✖ rouge avec la date), prochain rappel (rouge si en retard), cas en cours, annonce en cours ; six gros boutons : malade, soin/vaccin, vendu, mort, mettre en vente (ou retirer), volé. Bouton « Voir tous les détails » pour la fiche complète.
+- **Soin / vaccin** : choisir 💉 🩹 🔍 puis ✔ (le rappel et le délai d'attente s'ajoutent depuis la fiche complète).
+- **Mettre en vente** : nombre (lot), prix avec ➖ ➕ par pas de 500 FCFA ou saisie, puis ✔.
+- **Détail d'une annonce** : photo, prix, vaccins, alerte si cas de maladie, gros bouton « Je veux acheter » (nombre puis ✔).
+- **Demandes d'achat** : onglets Reçues / Envoyées ; ✔ « J'accepte » (reprend la dernière proposition de l'autre, ou l'offre de départ), ✖ Refuser/Annuler avec confirmation, 📞 numéro en gros bouton après accord, 🤝 « Les animaux sont remis » (avec confirmation), 💬 pour discuter ou négocier un autre prix dans l'écran complet.
+Tests : `pnpm --filter @carnet/web test:simple4`.
+
+## Partie 5 : travailler sans réseau
+- **Préparer le téléphone** (Profil, et en haut de l'écran « Envois » en mode simple) : télécharge à l'avance la liste des animaux, la fiche, la santé, les cas et l'historique de chacun (60 animaux au maximum), les rappels, alertes, marché, messages, demandes et l'historique, plus les voix enregistrées de la langue choisie. Fait aussi tout seul, sans rien demander, au démarrage si la dernière préparation date de plus de 6 h.
+- **Sans réseau** : fiche animal, listes, alertes, marché, messages, demandes se lisent depuis le téléphone avec la mention « enregistré le … » ; le **scanner** retrouve l'animal dans la liste préparée.
+- **Agir sans réseau** : les soins, ventes, morts, vols, cas partent dans la file ; en mode simple, une bande « 🕒 N à envoyer » reste visible ; au retour du réseau tout part tout seul.
+- Limites : acheter, négocier et publier une annonce demandent du réseau ; les photos ne sont pas préparées ; l'ouverture de l'appli sans réseau suppose qu'elle a déjà été ouverte une fois avec du réseau (service worker, HTTPS ou localhost).
+Test : `pnpm --filter @carnet/web test:horsligne`.

@@ -70,7 +70,7 @@ try {
   await page.goto(base + '/#/animaux/nouveau'); await btn('Ovin').click(); await btn('Suivant').click(); await page.getByRole('textbox', { name: 'Ovin' }).fill('Mouton'); await btn('Suivant').click(); await btn('Envoyer').click(); await page.waitForTimeout(900);
   const m = mock.animals.find((a) => a.name === 'Mouton');
   await page.goto(base + '/#/animaux/' + m.id); await page.getByRole('heading', { name: 'Mouton' }).waitFor();
-  await page.getByRole('button', { name: /^(Vendre|.*Vente.*)$/ }).first().click(); await page.waitForTimeout(600);
+  await page.getByRole('button', { name: /^(Vendre|Vendu|.*Vente.*)$/ }).first().click(); await page.waitForTimeout(600);
   ok((await said()).includes("Touchez la case verte pour enregistrer la vente."), 'question de vente dite');
   await btn('Envoyer').click(); await page.waitForTimeout(900);
   ok(mock.animals.find((a) => a.id === m.id).status === 'vendu', 'vente déclarée en un ✔');

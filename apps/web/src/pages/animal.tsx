@@ -1,11 +1,13 @@
 import { playPhrase, useLang } from '../i18n';
 import { useEffect, useState, type ReactNode } from 'react';
-import { ApiError, api, photoSrc, qs } from '../api/client';
+import { ApiError, api, cachedGet, photoSrc, qs } from '../api/client';
+import { PATHS } from '../api/prefetch';
 import { submitOp } from '../api/offline';
 import type { Animal, Case, Flow, Grant, HealthEvent, HealthSummary, VetSummary } from '../api/types';
 import { Badge, Card, Empty, ErrorBox, Field, Icon, Modal, PageHead, QrCode, Spinner, Speak, useAction, useAutoSpeak, useQuery, useToast } from '../ui/kit';
 import { useAuth } from '../ui/auth';
 import { Counter, Wizard, sayDone } from '../ui/simple';
+import { SimpleAnimal } from './simple-views';
 import { comfort } from '../lib/voice';
 import { PICTO } from '../lib/picto';
 import { Link, back, navigate, useLoc } from '../lib/router';
@@ -219,6 +221,50 @@ function SimpleTheftModal({ a, onClose, onDone }: { a: Animal; onClose: () => vo
     <Wizard title={`🚨 ${a.name}`} phrases={['say.theft.confirm']} step={step} setStep={setStep} onClose={onClose} busy={busy} danger
       onSubmit={() => void send('theft.declare', { animalId: a.id }, `Vol déclaré (${a.name})`, t('toast.theft'))}>
       <div className="sbig"><span className="sbtn on" aria-label="vol">🚨</span></div>
+    </Wizard>
+  );
+}
+
+
+/** Soin ou vaccin, en images : le type, puis un grand ✔. Le détail (rappel, délai d'attente) peut être ajouté plus tard depuis l'écran normal. */
+function SimpleEventModal({ a, onClose, onDone }: { a: Animal; onClose: () => void; onDone: () => void }) {
+  const [step, setStep] = useState(0);
+  const [type, setType] = useState<'vaccin' | 'soin' | 'controle'>('vaccin');
+  const { t, lang } = useLang();
+  const { busy, send } = useOp(() => { sayDone(lang, 'toast.event', t('toast.event')); onDone(); onClose(); }, t('toast.queued'));
+  const kinds: ['vaccin' | 'soin' | 'controle', string][] = [['vaccin', '💉'], ['soin', '🩹'], ['controle', '🔍']];
+  return (
+    <Wizard title={`💉 ${a.name}`} phrases={['say.event.type', 'say.event.confirm']} step={step} setStep={setStep} onClose={onClose} busy={busy} canNext={step !== 0 || !!type}
+      onSubmit={() => void send('health.create', { animalId: a.id, type, label: EVENT_TYPE[type], doneOn: todayIso() }, `${EVENT_TYPE[type]} (${a.name})`, t('toast.event'))}>
+      {step === 0
+        ? <div className="sbig">{kinds.map(([k, i]) => <button type="button" key={k} className="sbtn" aria-pressed={type === k} aria-label={t(`say.event.${k}`)} onClick={() => { setType(k); playPhrase(lang, `say.event.${k}`, t(`say.event.${k}`)); }}><span aria-hidden="true">{i}</span></button>)}</div>
+        : <div className="sbig"><span className="sbtn on" aria-label={t(`say.event.${type}`)}>{kinds.find((k) => k[0] === type)![1]} ✔</span></div>}
+    </Wizard>
+  );
+}
+
+/** Mettre en vente, en images : le nombre (lot), le prix avec de gros ➖ ➕ de 500 FCFA, puis un grand ✔. */
+function SimpleListingModal({ a, onClose, onDone }: { a: Animal; onClose: () => void; onDone: () => void }) {
+  const lot = a.kind === 'lot';
+  const [step, setStep] = useState(0);
+  const [qty, setQty] = useState(a.listing?.qty ?? a.qty ?? 1);
+  const [price, setPrice] = useState(a.listing?.price ?? 5000);
+  const { t, lang } = useLang();
+  const { busy, run } = useAction();
+  const toast = useToast();
+  const phrases = lot ? ['say.listing.count', 'say.listing.price', 'say.listing.confirm'] : ['say.listing.price', 'say.listing.confirm'];
+  const priceStep = lot ? step === 1 : step === 0;
+  const submit = async () => {
+    const body: Record<string, unknown> = { price };
+    if (lot) body.qty = qty;
+    const r = await run(() => api.post(`/animals/${a.id}/listing`, body));
+    if (r !== undefined) { toast(t('toast.listed'), 'ok'); sayDone(lang, 'toast.listed', t('toast.listed')); onDone(); onClose(); }
+  };
+  return (
+    <Wizard title={`🛒 ${a.name}`} phrases={phrases} step={step} setStep={setStep} onClose={onClose} busy={busy} onSubmit={() => void submit()}>
+      {lot && step === 0 && <Counter value={qty} onChange={setQty} max={a.qty ?? undefined} icon="🛒" />}
+      {priceStep && <Counter value={price} onChange={setPrice} min={100} max={9_999_999} step={500} unit={fcfa(price)} />}
+      {step === phrases.length - 1 && <div className="sbig"><span className="sbtn on" aria-label={fcfa(price)}>{lot ? `${qty} × ` : ''}{fcfa(price)}</span></div>}
     </Wizard>
   );
 }
@@ -466,18 +512,19 @@ export function AnimalPage({ id }: { id: string }) {
   const [tab, setTab] = useState<Tab>('resume');
   const [modal, setModal] = useState<ModalName>(null);
   const [correct, setCorrect] = useState<HealthEvent | undefined>();
-  const a = useQuery(() => api.get<Animal>(`/animals/${id}`), [id]);
-  const summary = useQuery(() => api.get<HealthSummary>(`/animals/${id}/health-summary`), [id]);
+  const [full, setFull] = useState(false);
+  const a = useQuery(() => cachedGet<Animal>(`/animals/${id}`, user!.id), [id], { cached: true });
+  const summary = useQuery(() => cachedGet<HealthSummary>(`/animals/${id}/health-summary`, user!.id), [id], { cached: true });
   const E0 = { eq: '', etype: '', efrom: '', eto: '', esigned: '', eorder: 'desc' };
   const C0 = { q: '', status: '', from: '', to: '' };
   const M0 = { q: '', type: '', from: '', to: '', order: 'desc' };
   const [ev, setEv] = useState(E0);
   const [cf, setCf] = useState(C0);
   const [mf, setMf] = useState(M0);
-  const events = useQuery(() => api.get<{ items: HealthEvent[] }>(`/animals/${id}/health-events${qs({ q: ev.eq, type: ev.etype, from: ev.efrom, to: ev.eto, signed: ev.esigned, order: ev.eorder })}`), [id, ev.eq, ev.etype, ev.efrom, ev.eto, ev.esigned, ev.eorder]);
-  const cases = useQuery(() => api.get<{ items: Case[] }>(`/animals/${id}/cases${qs({ ...cf, order: 'desc' })}`), [id, cf.q, cf.status, cf.from, cf.to]);
+  const events = useQuery(() => cachedGet<{ items: HealthEvent[] }>(`/animals/${id}/health-events${qs({ q: ev.eq, type: ev.etype, from: ev.efrom, to: ev.eto, signed: ev.esigned, order: ev.eorder })}`, user!.id), [id, ev.eq, ev.etype, ev.efrom, ev.eto, ev.esigned, ev.eorder], { cached: true });
+  const cases = useQuery(() => cachedGet<{ items: Case[] }>(`/animals/${id}/cases${qs({ ...cf, order: 'desc' })}`, user!.id), [id, cf.q, cf.status, cf.from, cf.to], { cached: true });
   const flows = useQuery(() => api.get<{ items: Flow[] }>(`/animals/${id}/flows${qs(mf)}`), [id, mf.q, mf.type, mf.from, mf.to, mf.order]);
-  const casesAll = useQuery(() => api.get<{ items: Case[] }>(`/animals/${id}/cases`), [id]);
+  const casesAll = useQuery(() => cachedGet<{ items: Case[] }>(PATHS.casesAll(id), user!.id), [id], { cached: true });
   const grants = useQuery(() => api.get<{ items: Grant[] }>(`/animals/${id}/access`), [id]);
   const { busy, run } = useAction();
 
@@ -507,6 +554,7 @@ export function AnimalPage({ id }: { id: string }) {
   const stolen = an.status === 'vole';
   const canRecord = (isOwner || isVet) && !stolen && an.status === 'actif';
   const onSale = false;
+  const simpleView = !!user!.prefs.simple && isOwner && !full;
   const close = () => { setModal(null); setCorrect(undefined); };
 
   const unlist = async () => { const r = await run(() => api.del(`/animals/${id}/listing`), 'Annonce retirée'); if (r !== undefined) reload(); };
@@ -525,6 +573,8 @@ export function AnimalPage({ id }: { id: string }) {
 
   return (
     <>
+      {a.stale && <div className="banner off">{`Fiche enregistrée le ${date(a.stale)} (hors-ligne).`}</div>}
+      {simpleView ? <SimpleAnimal an={an} summary={s} openCases={openCases} stolen={stolen} locked={locked} busy={busy} setModal={setModal} onUnlist={unlist} onFull={() => setFull(true)} /> : <>
       <button className="link back" onClick={back}><Icon name="back" size={18} /> Retour</button>
       <header className="animal-head card">
         <div className="ico big" aria-hidden="true">{SPECIES[an.species].icon}</div>
@@ -674,14 +724,16 @@ export function AnimalPage({ id }: { id: string }) {
         </Card>
       )}
 
-      {modal === 'event' && <EventModal a={an} onClose={close} onDone={reload} correct={correct} />}
+      </>}
+
+      {modal === 'event' && (isOwner && user?.prefs.simple && !correct ? <SimpleEventModal a={an} onClose={close} onDone={reload} /> : <EventModal a={an} onClose={close} onDone={reload} correct={correct} />)}
       {modal === 'mortalite' && (user?.prefs.simple ? <SimpleMortalityModal a={an} onClose={close} onDone={reload} /> : <MortalityModal a={an} onClose={close} onDone={reload} />)}
       {modal === 'case' && (user?.prefs.simple ? <SimpleCaseModal a={an} onClose={close} onDone={reload} /> : <CaseModal a={an} onClose={close} onDone={reload} />)}
       {modal === 'sale' && user?.prefs.simple && <SimpleSaleModal a={an} onClose={close} onDone={reload} />}
       {(modal === 'slaughter' || modal === 'transfer' || (modal === 'sale' && !user?.prefs.simple)) && <FlowModal a={an} kind={modal} onClose={close} onDone={reload} />}
       {modal === 'theft' && user?.prefs.simple && <SimpleTheftModal a={an} onClose={close} onDone={reload} />}
       {((modal === 'theft' && !user?.prefs.simple) || modal === 'recovery') && <SimpleActionModal a={an} kind={modal} onClose={close} onDone={reload} />}
-      {modal === 'listing' && <ListingModal a={an} onClose={close} onDone={reload} />}
+      {modal === 'listing' && (user?.prefs.simple ? <SimpleListingModal a={an} onClose={close} onDone={reload} /> : <ListingModal a={an} onClose={close} onDone={reload} />)}
       {modal === 'invite' && <InviteModal a={an} onClose={close} onDone={reload} />}
       {modal === 'photo' && <PhotoModal a={an} onClose={close} onDone={reload} />}
       {modal === 'edit' && <EditModal a={an} onClose={close} onDone={reload} />}
