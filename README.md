@@ -12,14 +12,19 @@ pnpm --filter @carnet/api migrate
 pnpm --filter @carnet/api seed           # comptes de démonstration (jeu minimal)
 pnpm --filter @carnet/api seed:complet  
 pnpm dev:api                             # http://localhost:3001
-pnpm --filter @carnet/web dev  
-pnpm --filter @carnet/web studio         # http://localhost:5180 page de langue()
+pnpm --filter @carnet/web dev
+pnpm --filter @carnet/web studio         # http://localhost:5180 page de langue(Nouveaux enregistrements : après en avoir ajouté avec l'atelier, relance pnpm --filter @carnet/web dev ou build)
 (pnpm --filter @carnet/web i18n:export
 >> pnpm --filter @carnet/web studio)
 (recharge)
 pnpm --filter @carnet/web i18n:import
 
 expect(n).toBe(Nomb.migrations );
+dans apps\web (losque je veux importe (atelier-langues))(
+    dir scripts\importer-atelier.mjs
+    node scripts/importer-atelier.mjs C:\Users\traor\Downloads\atelier-export-2026-11-27.zip --simulation
+    node scripts/importer-atelier.mjs C:\Users\traor\Downloads\atelier-export-2026-11-27.zip
+)
 ```
 
 Sans `DATABASE_URL`, l'API utilise PGlite (un vrai PostgreSQL en WebAssembly, données dans `.data/pglite`). Avec Docker : `docker compose up -d`, puis `DATABASE_URL=postgres://carnet:carnet@localhost:5432/carnet`.

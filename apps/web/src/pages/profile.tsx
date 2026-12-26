@@ -4,7 +4,7 @@ import type { BuyerProfile, User, Zone } from '../api/types';
 import { BuyerFields, buyerBody, buyerFromProfile, emptyBuyer, type BuyerForm } from '../ui/buyer';
 import { Badge, Card, Field, PageHead, useAction, useQuery, useToast } from '../ui/kit';
 import { useAuth } from '../ui/auth';
-import { OfflineCard } from '../ui/offline';
+import { OfflineCard, ReadyList, ReadyTitle } from '../ui/offline';
 import { ROLE_LABEL, phone } from '../lib/format';
 
 export function applyTheme(t?: string): void {
@@ -85,10 +85,11 @@ export function ProfilePage() {
     <>
       <PageHead title="Mon profil" sub={<><Badge tone="blue">{ROLE_LABEL[user!.role]}</Badge> · {phone(user!.phone)}</>} />
       {user!.code && (
-        <Card title={user!.role === 'agent' ? "Mon code d'agent" : 'Mon code éleveur'}>
+        <Card title={<ReadyTitle>{user!.role === 'agent' ? "Mon code d'agent" : 'Mon code éleveur'}</ReadyTitle>}>
           <div className="codebox"><span className="mono" data-testid="my-code">{user!.code}</span>
             <button type="button" className="btn sm" onClick={() => void navigator.clipboard?.writeText(user!.code!)}>Copier</button></div>
           <p className="mute">{user!.role === 'agent' ? "Il vous identifie dans l'historique et sur les boucles qui vous sont confiées." : "Donnez ce code à l'agent de terrain : il lui permet de vous retrouver. Il ne change jamais."}</p>
+          <ReadyList />
         </Card>
       )}
       {user!.role === 'vet' && user!.vet && <div className={`banner ${user!.vet.verified ? 'ok' : 'warn'}`}>{user!.vet.verified ? `Numéro d'ordre ${user!.vet.orderNumber} vérifié.` : `Numéro d'ordre ${user!.vet.orderNumber} en attente de vérification par les autorités.`}</div>}

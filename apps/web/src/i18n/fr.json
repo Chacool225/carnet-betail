@@ -219,5 +219,19 @@
  "simple.savedOn": "Enregistré le {d} (sans réseau)",
  "simple.offlineFound": "Sans réseau : fiche trouvée sur le téléphone",
  "simple.pending": "{n} à envoyer",
- "shell.noVoice": "Pas de voix française installée sur le téléphone : sans réseau, elle ne peut pas parler. Installez-la dans Réglages › Synthèse vocale."
+ "shell.noVoice": "Pas de voix française installée sur le téléphone : sans réseau, elle ne peut pas parler. Installez-la dans Réglages › Synthèse vocale.",
+ "ready.ready": "Prêt sans réseau",
+ "ready.almost": "Presque prêt",
+ "ready.not": "Pas prêt sans réseau",
+ "ready.sw.ok": "Application installée sur le téléphone",
+ "ready.sw.no": "Application pas encore installée pour le hors-ligne : rechargez la page deux fois, avec du réseau",
+ "ready.sw.https": "Il faut ouvrir l'application en HTTPS pour la garder sans réseau",
+ "ready.data.ok": "Données enregistrées ({n} animaux)",
+ "ready.data.old": "Données anciennes : appuyez sur « Préparer le téléphone »",
+ "ready.data.none": "Aucune donnée enregistrée : appuyez sur « Préparer le téléphone »",
+ "ready.voices.ok": "Voix téléchargées ({c}/{t})",
+ "ready.voices.part": "Voix en cours de téléchargement ({c}/{t}) : gardez le réseau",
+ "ready.voices.none": "Aucune voix enregistrée à télécharger",
+ "ready.fr.ok": "Voix française du téléphone disponible",
+ "ready.fr.no": "Pas de voix française installée sur le téléphone (Réglages › Synthèse vocale)"
 }

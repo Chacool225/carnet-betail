@@ -40,6 +40,9 @@ jobs:
       - run: pnpm --filter @carnet/web test:voixhorsligne
       - run: pnpm --filter @carnet/web test:map
       - run: pnpm --filter @carnet/web test:campagnes
+      # Atelier des langues en ligne : droits, sécurité, voix (ffmpeg), export, import, parcours navigateur
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: pnpm --filter @carnet/web test:studio-online
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

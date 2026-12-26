@@ -8,6 +8,45 @@ export interface Prepared { at: string; animals: number; audios: number; failed:
 const KEY = (uid: string) => `carnet.prepared.${uid}`;
 const MAX_ANIMALS = 60; // limite le volume stocké sur le téléphone
 
+/** Télécharge TOUTES les voix enregistrées (toutes les langues, celle en cours d'abord) dans le cache du téléphone, sans attendre qu'on les écoute. Reprend là où elle s'est arrêtée. */
+let warming = false;
+export async function warmAudio(first = ''): Promise<number> {
+  if (warming || typeof caches === 'undefined' || navigator.onLine === false) return 0;
+  warming = true; let n = 0;
+  try {
+    const r = await fetch('/audio/manifest.json', { cache: 'no-store' });
+    if (!r.ok) return 0;
+    const m = (await r.json()) as { langs: Record<string, string[]> };
+    const cache = await caches.open('carnet-audio-v1');
+    const langs = Object.keys(m.langs).sort((a, b) => Number(b === first) - Number(a === first));
+    for (const lang of langs) {
+      for (let i = 0; i < m.langs[lang].length; i += 3) {
+        await Promise.all(m.langs[lang].slice(i, i + 3).map(async (k) => {
+          const url = `/audio/${lang}/${encodeURIComponent(k)}.mp3`;
+          try {
+            if (await cache.match(url)) return;
+            const res = await fetch(url);
+            if (res.ok) { await cache.put(url, res.clone()); n++; }
+          } catch { /* réseau coupé : on reprendra au prochain démarrage */ }
+        }));
+      }
+    }
+  } catch { /* pas de liste de voix */ } finally { warming = false; try { window.dispatchEvent(new Event('carnet:prepared')); } catch { /* pas de fenêtre */ } }
+  return n;
+}
+
+/** Combien de voix enregistrées existent, et combien sont déjà dans le cache du téléphone. */
+export async function audioStatus(): Promise<{ total: number; cached: number }> {
+  try {
+    const m = (await (await fetch('/audio/manifest.json')).json()) as { langs: Record<string, string[]> };
+    const cache = await caches.open('carnet-audio-v1');
+    const have = new Set((await cache.keys()).map((r) => new URL(r.url).pathname));
+    let total = 0, cached = 0;
+    for (const [lang, keys] of Object.entries(m.langs)) for (const k of keys) { total++; if (have.has(`/audio/${lang}/${encodeURIComponent(k)}.mp3`)) cached++; }
+    return { total, cached };
+  } catch { return { total: -1, cached: 0 }; }
+}
+
 export const lastPrepared = (uid: string): Prepared | null => { try { return JSON.parse(store.get(KEY(uid)) ?? 'null'); } catch { return null; } };
 
 /** Chemins des écrans : identiques à ceux de chaque page, sinon la copie préparée ne serait pas retrouvée. */
@@ -43,7 +82,10 @@ export async function prepareOffline(uid: string, opts: { lang: string; audioKey
     if (ok[0]) animals++;
   }
   if (opts.lang !== 'fr') {
-    for (const k of opts.audioKeys) {
+    let keys = opts.audioKeys;
+    try { const m = await (await fetch('/audio/manifest.json', { cache: 'no-store' })).json(); keys = m.langs?.[opts.lang] ?? keys; } catch { /* liste indisponible : on essaie les clés connues */ }
+    total = total0 + items.length * 5 + keys.length;
+    for (const k of keys) {
       try { const r = await fetch(`/audio/${opts.lang}/${encodeURIComponent(k)}.mp3`); if (r.ok) { await r.arrayBuffer(); audios++; } } catch { /* pas d'enregistrement ou réseau coupé */ }
       tick(total);
     }
