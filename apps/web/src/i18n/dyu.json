@@ -127,5 +127,12 @@
  "say.req.accepted": "A famuna",
  "say.req.refused": "Delili banna",
  "say.req.cancelled": "Delili bɔra",
- "say.req.done": "Feereli banna"
+ "say.req.done": "Feereli banna",
+ "tile.addAnimal": "Bɛgɛn dɔ fara a kan",
+ "tile.sick": "bigan dor banana",
+ "nav.market": "lorgor",
+ "tile.market": "lorgor",
+ "simple.cat.marche": "lorgor",
+ "tile.alerts": "Lasɔminiw",
+ "nav.alerts": "Lasɔminiw"
 }
