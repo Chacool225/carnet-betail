@@ -1,9 +1,0 @@
-# Une langue par ligne :   Nom de la langue ; abréviation
-# (l'abréviation : 2 ou 3 lettres, par exemple le code ISO 639-3 de la langue)
-# Après avoir ajouté une ligne, lancez :   pnpm --filter @carnet/web langue:sync
-# (la commande est aussi lancée toute seule par « pnpm dev » et « pnpm build »)
-Dioula;dyu
-Baoulé;bci
-senoufo;sef
-Gouro;gro
-bété;bet

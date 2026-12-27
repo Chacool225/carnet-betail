@@ -1,15 +1,58 @@
-node_modules/
-dist/
-.data/
-*.log
-coverage/
-# Secrets : tout fichier .env.* est ignoré, sauf le modèle sans valeurs réelles
+# ============ Ce qui ne doit JAMAIS aller sur GitHub ============
+
+# --- Secrets : tout fichier .env est ignoré, sauf le modèle .env.example (sans vraies valeurs) ---
 .env
 .env.*
 !.env.example
 **/.env
 **/.env.*
 !**/.env.example
-# Sauvegardes de la base
+*.pem
+*.key
+*.p12
+secrets/
+.claude/settings.local.json
+
+# --- Dépendances et résultats de compilation (ils se refont avec « pnpm install » et « pnpm build ») ---
+node_modules
+**/node_modules
+.pnpm-store/
+dist/
+**/dist/
+build/
+coverage/
+*.tsbuildinfo
+playwright-report/
+test-results/
+*.log
+
+# --- Données locales et sauvegardes (elles restent sur votre ordinateur) ---
+.data/
+**/.data/
 backups/
 *.dump
+*.sqlite
+*.db
+apps/web/studio-online/.dev-seed
+# copies de sécurité faites avant chaque import de traductions
+**/ajoutelangue/_corbeille/
+_corbeille/
+
+# --- Atelier des langues EN LIGNE : c'est un dépôt GitHub PRIVÉ séparé (dossier « atelier-en-ligne » avec son propre .git) ---
+/atelier-en-ligne/
+
+# --- Fichiers d'échange et de poste de travail ---
+*.zip
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.local
+
+# --- Copies égarées à la racine : le code de l'application est dans apps/ et packages/ ---
+# (un zip dézippé au mauvais endroit crée ces dossiers ; ils ne doivent pas être envoyés sur GitHub)
+/src/
+/studio/
+/test/
